@@ -187,7 +187,7 @@ Details schema: [`error/performance.schema.json`](https://github.com/troupe-run/
 | `performance.input-refused` | 2 (`USAGE`) | An input given to perform is unknown, missing, repeated or of the wrong type, or was given to an actor, so nothing was recorded. | `flow` (string); `input` (string); `type` (string, optional); `step` (string, optional); `problem` (string); `valid` (string) |
 | `performance.lock-held` | 1 (`FAILURE`) | A performance's lock is still held, though the process that held it has ended. | `performance` (string) |
 | `performance.not-asking` | 1 (`FAILURE`) | A performance has no open question to show or answer, including one already answered. | `performance` (string) |
-| `performance.not-due` | 1 (`FAILURE`) | A paused performance's time to resume hasn't come yet. | `performance` (string); `run` (string); `until` (string) |
+| `performance.not-due` | 1 (`FAILURE`) | A paused performance's time to resume hasn't come yet. | `performance` (string); `run` (string); `until` (string, optional) |
 | `performance.not-paused` | 1 (`FAILURE`) | A performance asked to resume isn't paused. | `performance` (string) |
 | `performance.out-of-sequence` | 1 (`FAILURE`) | A performance's recorded history is out of order or incomplete, such as runs recorded without its start, so nothing more was recorded. | `performance` (string) |
 | `performance.recorded-before` | 1 (`FAILURE`) | A performance was recorded by troupe before 0.8.0, which can't carry it on or settle it: only troupe discard ends it. | `performance` (string) |
@@ -197,7 +197,7 @@ Details schema: [`error/performance.schema.json`](https://github.com/troupe-run/
 | `performance.split` | 1 (`FAILURE`) | A performance's history was carried on in branches that were merged, and troupe picks none of what they left. | `performance` (string); `outcome` (one of `"completed"`, `"failed"`, `"timed-out"`, `"stopped"`, `"rejected"`, `"cancelled"`, optional); `ends` (list of object (A performance's end, one of several), optional); `open` (list of object (A run a split performance's branches left open)) |
 | `performance.still-waiting` | 1 (`FAILURE`) | A performance paused on a wait-for is still waiting: its source says the pull request hasn't made the transition yet. | `performance` (string); `run` (string); `source` (string); `pr` (integer); `repo` (string); `transition` (one of `"opened"`, `"ready"`, `"blocked"`, `"merged"`, `"closed"`); `status` (one of `"draft"`, `"open"`, `"merged"`, `"closed"`); `observedAt` (string) |
 | `performance.timeout-refused` | 2 (`USAGE`) | perform's --timeout value is malformed, so nothing was performed. | `problem` (string); `valid` (string) |
-| `performance.waiting` | 1 (`FAILURE`) | A performance is paused or waiting for an answer, so its work can't be accepted until the flow ends. | `performance` (string); `run` (string); `until` (string, optional) |
+| `performance.waiting` | 1 (`FAILURE`) | A performance is paused, waiting for an answer, or waiting for a person to do a step, so its work can't be accepted until the flow ends. | `performance` (string); `run` (string); `until` (string, optional) |
 
 ### policy
 
@@ -344,6 +344,25 @@ Details schema: [`error/stage.schema.json`](https://github.com/troupe-run/troupe
 | `stage.effects-unenforced` | 1 (`FAILURE`) | The local stage can't enforce what an actor may touch, and policy doesn't allow running actors on it. | `stage` (string); `setting` (string); `source` (string); `variable` (string) |
 | `stage.unknown` | 1 (`FAILURE`) | No stage with the given name is installed. | `stage` (string); `installed` (list of string) |
 
+### step
+
+Details schema: [`error/step.schema.json`](https://github.com/troupe-run/troupe/blob/main/protocol/schemas/error/step.schema.json).
+
+| Code | Exit code | Meaning | Details |
+|---|---|---|---|
+| `step.already-done` | 1 (`FAILURE`) | troupe done named a person's step that's already done, or already took its timeout exit. | `step` (string); `run` (string); `exit` (string) |
+| `step.branch-exists` | 1 (`FAILURE`) | The branch troupe makes for a person's step already exists. | `branch` (string) |
+| `step.branch-moved` | 1 (`FAILURE`) | troupe done without --commit says the step changed nothing, and its branch has commits since it started. | `step` (string); `branch` (string); `commits` (integer) |
+| `step.exit-needed` | 1 (`FAILURE`) | troupe done gave no --exit for a step with more than one way out. | `step` (string); `exits` (list of string) |
+| `step.no-commit` | 1 (`FAILURE`) | troupe done's --commit names no commit git has. | `step` (string); `commit` (string) |
+| `step.no-such-exit` | 1 (`FAILURE`) | troupe done's --exit isn't one of the step's exits. | `step` (string); `exits` (list of string); `exit` (string) |
+| `step.not-a-person` | 1 (`FAILURE`) | Someone other than a person, such as an agent, ran troupe done: only a person does a person's step. | `step` (string); `role` (string); `kind` (one of `"agent"`) |
+| `step.not-descended` | 1 (`FAILURE`) | troupe done's --commit isn't built on the commit the step's branch started at. | `step` (string); `commit` (string); `branch` (string) |
+| `step.not-held` | 1 (`FAILURE`) | A person ran troupe done for a step whose role they don't hold, without --override. | `step` (string); `role` (string); `holders` (list of string) |
+| `step.not-waiting` | 1 (`FAILURE`) | troupe done named a performance that isn't waiting for a person to do a step. | `performance` (string) |
+| `step.uncommitted` | 1 (`FAILURE`) | troupe done without --commit says the step changed nothing, and its worktree has changes that aren't committed. | `step` (string); `files` (list of string) |
+| `step.visit-limit` | 1 (`FAILURE`) | A person's troupe done chose an exit to a step that has had its visit limit's runs, without --override. | `step` (string); `visitLimit` (object (Visit limit)); `exits` (list of string) |
+
 ### theatre
 
 Details schema: [`error/theatre.schema.json`](https://github.com/troupe-run/troupe/blob/main/protocol/schemas/error/theatre.schema.json).
@@ -389,6 +408,6 @@ Details schema: [`error/workspace.schema.json`](https://github.com/troupe-run/tr
 | Code | Exit code | Meaning | Details |
 |---|---|---|---|
 | `workspace.diff-too-large` | 1 (`FAILURE`) | A run's changes in its worktree make a diff larger than the limit, so they weren't captured. | `worktree` (string); `limitBytes` (integer) |
-| `workspace.no-head` | 1 (`FAILURE`) | An actor that works in its own worktree can't run because the theatre's repository has no commit yet. | `actor` (string) |
+| `workspace.no-head` | 1 (`FAILURE`) | An actor that works in its own worktree, or a person's step, done on a branch troupe makes at HEAD, can't run because the theatre's repository has no commit yet. | `actor` (string, optional); `step` (string, optional) |
 | `workspace.not-removed` | 1 (`FAILURE`) | A run's worktree directory couldn't be deleted, for instance because a program has a file in it open. | `worktree` (string); `reason` (string) |
 <!-- end generated: error-codes -->

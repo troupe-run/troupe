@@ -1,0 +1,123 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://troupe.run/protocol/client/done-result.schema.json",
+  "title": "done: result",
+  "description": "The person's step done and the performance carried on: perform's result for its remaining steps, or their rehearsal, with what the done itself would record.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "run",
+    "rehearsed",
+    "carriedOn"
+  ],
+  "properties": {
+    "run": {
+      "description": "The person's step's run that was done.",
+      "$ref": "run.schema.json#/$defs/runId"
+    },
+    "rehearsed": {
+      "description": "Whether this was a rehearsal, which changed nothing.",
+      "type": "boolean"
+    },
+    "carriedOn": {
+      "description": "The remaining steps, as perform returns them: their result, or their rehearsal when rehearsed.",
+      "$ref": "perform-result.schema.json"
+    },
+    "doing": {
+      "description": "A rehearsal's: what the done would record, unrecorded. Left out when it isn't a rehearsal.",
+      "$ref": "#/$defs/doing"
+    }
+  },
+  "$defs": {
+    "doing": {
+      "description": "What a rehearsed troupe done would record: the step, who it would be done by and as which role, the step's changes from its branch's start to the commit named, and where its exit goes.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "step",
+        "role",
+        "by",
+        "holder",
+        "exit",
+        "goes",
+        "branch",
+        "added",
+        "modified",
+        "deleted"
+      ],
+      "properties": {
+        "step": {
+          "description": "The step's id.",
+          "type": "string",
+          "minLength": 1
+        },
+        "role": {
+          "description": "The role the step is for.",
+          "type": "string",
+          "minLength": 1
+        },
+        "by": {
+          "description": "Who it would be done by: their handle among the theatre's people, else the identity's id.",
+          "type": "string",
+          "minLength": 1
+        },
+        "holder": {
+          "description": "Whether they hold the role: false for --override.",
+          "type": "boolean"
+        },
+        "exit": {
+          "description": "The exit it would take.",
+          "type": "string",
+          "minLength": 1
+        },
+        "goes": {
+          "description": "Where the exit goes: a step's id, or an end (land, discard, stop).",
+          "type": "string",
+          "minLength": 1
+        },
+        "branch": {
+          "description": "The step's branch.",
+          "type": "string",
+          "minLength": 1
+        },
+        "added": {
+          "description": "Files the step's work adds.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "modified": {
+          "description": "Files the step's work modifies.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "deleted": {
+          "description": "Files the step's work deletes.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "commit": {
+          "description": "The commit --commit names, as the done would record it. Left out without --commit.",
+          "type": "string",
+          "minLength": 1
+        },
+        "lands": {
+          "description": "For an exit to land: whether the flow's work would apply cleanly to the theatre's files.",
+          "type": "boolean"
+        },
+        "conflicts": {
+          "description": "For an exit to land that wouldn't apply cleanly: the files that wouldn't.",
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "visitLimit": {
+          "$ref": "../events/run-exited.schema.json#/properties/visitLimit",
+          "description": "With --override, when the exit chosen goes to a step that has had its visit limit's runs: that limit, the step exiting failed instead. Absent: the exit chosen met no visit limit."
+        }
+      }
+    }
+  }
+}

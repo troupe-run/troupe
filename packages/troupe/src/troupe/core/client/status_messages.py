@@ -106,6 +106,39 @@ class OpenQuestion(Message):
             raise fail(where, "a question has onTimeout or timeoutRoute, never both")
 
 
+@dataclass(frozen=True, kw_only=True)
+class OpenStep(Message):
+    """A performance waiting at a person's step, as status lists it: who does it, where they
+    work, and how they finish it (person-steps design D7, D16)."""
+
+    performance: str = json_field("performance", pattern=p.RUN_ID_PATTERN)
+    run: str = json_field("run", pattern=p.RUN_ID_PATTERN)
+    performed: Performed = json_field("performed")
+    step: str = json_field("step", pattern=ACTOR_NAME)
+    seq: int = json_field("seq", minimum=1)
+    steps: int = json_field("steps", minimum=1)
+    role: str = json_field("role", pattern=ROLE)
+    holders: list[str] = json_field("holders", unique=True)
+    """The handles of the role's holders, in handle order (status-holders design D3)."""
+    yours: bool = json_field("yours")
+    """Whether whoever asked holds the role."""
+    branch: str = json_field("branch", min_length=1)
+    worktree: str = json_field("worktree", min_length=1)
+    exits: list[str] = json_field("exits", min_items=1)
+    waiting_since: str = json_field("waitingSince", pattern=TIME)
+    until: str | None = json_field("until", default=None, pattern=INSTANT)
+    timeout_route: Route | None = json_field("timeoutRoute", default=None)
+    overdue: bool | None = json_field("overdue", default=None)
+    told: str | None = json_field("told", default=None, min_length=1)
+    """For ``status <performance>``: what the step is told, as an agent's step would be: the
+    flow's direction, the step's own, and the earlier steps' briefs (person-steps design D7)."""
+
+    def _check(self, where: str) -> None:
+        check_holders(self.holders, f"{where}.holders")
+        if not ((self.until is None) == (self.overdue is None) == (self.timeout_route is None)):
+            raise fail(where, "a person's step's until, timeoutRoute and overdue come together")
+
+
 @dataclass(frozen=True)
 class PerformanceEnd(Message):
     """One end of a performance ended differently on more than one branch (owner, 2026-11-30)."""
@@ -206,6 +239,21 @@ class PerformanceLanding(Tagged):
 
 
 @dataclass(frozen=True)
+class PerformanceStep(Tagged):
+    """What a performance at a person's step waits for: a person who holds its role to do it on
+    its branch and run troupe done, by its deadline when it has one (person-steps design D7)."""
+
+    TYPE: ClassVar[str | None] = "step"
+    step: str = json_field("step", pattern=ACTOR_NAME)
+    seq: int = json_field("seq", minimum=1)
+    role: str = json_field("role", pattern=ROLE)
+    branch: str = json_field("branch", min_length=1)
+    worktree: str = json_field("worktree", min_length=1)
+    exits: list[str] = json_field("exits", min_items=1)
+    until: str | None = json_field("until", default=None, pattern=INSTANT)
+
+
+@dataclass(frozen=True)
 class BranchLine(Message):
     """One branch of a split performance, as that branch alone reads it (#553 review r8)."""
 
@@ -239,9 +287,14 @@ class PerformanceSummary(Message):
     """The runs a split performance's branches left open; None unless its state is split."""
     lines: list[BranchLine] | None = json_field("lines", default=None)
     """Each branch of a split performance, as it alone reads; None unless its state is split."""
-    cue: PerformanceCue | PerformanceQuestion | PerformanceEvent | PerformanceLanding | None = (
-        json_field("cue", default=None)
-    )
+    cue: (
+        PerformanceCue
+        | PerformanceQuestion
+        | PerformanceEvent
+        | PerformanceLanding
+        | PerformanceStep
+        | None
+    ) = json_field("cue", default=None)
     """What it waits for when paused on a tool's cue, or at its landing's conflict; None
     otherwise."""
     recorded_before: bool | None = json_field("recordedBefore", default=None)
@@ -275,3 +328,6 @@ class StatusResult(Message):
     """The performances the runs are steps of, newest first."""
     you: str | None = json_field("you", default=None, pattern=ACTOR_NAME)
     """The handle of the person whoever asked maps to; None when they map to none."""
+    steps: list[OpenStep] | None = json_field("steps", default=None, min_items=1)
+    """Every person's step waiting for someone who holds its role (person-steps design D16);
+    None when none waits."""

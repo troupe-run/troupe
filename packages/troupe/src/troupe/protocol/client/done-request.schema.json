@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://troupe.run/protocol/client/done-request.schema.json",
+  "title": "done: request",
+  "description": "Finish the person's step a performance waits at: check the step's branch (the commit given, or no change), capture its changes from the commit the branch started at, record the step's end and its exit as the person's, and run the remaining steps with config as it was at the performance's start, sending perform's updates.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "run",
+    "message"
+  ],
+  "properties": {
+    "run": {
+      "description": "The performance, or any of its runs, by id or unique prefix.",
+      "$ref": "run.schema.json#/$defs/runRef"
+    },
+    "commit": {
+      "description": "The commit holding the step's work: a commit id, a branch or any revision naming a commit, which must descend from the commit the step's branch started at. Absent: the step changed nothing, and its branch must still be where troupe made it.",
+      "type": "string",
+      "minLength": 1
+    },
+    "exit": {
+      "description": "The exit the step takes, one its step declares. Absent: the step's one exit besides failed and timeout; refused when it has several.",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]{0,63}$"
+    },
+    "message": {
+      "description": "Why, in the person's words: recorded as the exit's reason.",
+      "type": "string",
+      "minLength": 1
+    },
+    "override": {
+      "description": "Do the step though the person's identity doesn't hold its role, recorded as an override (holder false). Without it, done by someone who doesn't hold the role is refused. Absent means false.",
+      "type": "boolean"
+    },
+    "rehearse": {
+      "description": "Change nothing: make every check done makes, the branch's included, and return the remaining steps' rehearsal. Absent means false.",
+      "type": "boolean"
+    }
+  }
+}

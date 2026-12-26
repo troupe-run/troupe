@@ -65,6 +65,7 @@ FAMILIES: Mapping[str, Callable[[], Mapping[str, Method]]] = {
     "discard": _runs,
     "resume": _runs,
     "answer": _runs,
+    "done": _runs,
     "question": _runs,
     "config-set": _config,
     "config-get": _config,

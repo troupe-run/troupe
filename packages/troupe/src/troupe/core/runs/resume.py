@@ -9,6 +9,10 @@ was its last step and nothing waits to land), and the flow's remaining steps run
 driver: in the foreground, with config as it was when the
 performance started. A Ctrl-C before the batch is recorded records nothing. ``carry_on_paused`` is
 that order, shared with ``troupe answer`` (questions D11).
+
+``troupe resume`` also names a performance waiting at a person's step whose deadline has passed:
+the step takes troupe's ``timeout`` exit, as the role's holder, and the flow carries on by its
+route, in the same order (person-steps D4).
 """
 
 import asyncio
@@ -114,9 +118,10 @@ class Answerer:
 
 @dataclass(frozen=True)
 class Paused:
-    """A command that carries on a performance a tool step holds (resume, answer): the
-    performance or run named, the command's name for the home and driven checks, the flow command
-    for a ref and the person giving it, and their reason (questions D11)."""
+    """A command that carries on a performance a tool step holds (resume, answer), or, for
+    resume, a person's step past its deadline (person-steps D4): the performance or run named,
+    the command's name for the home and driven checks, the flow command for a ref and the person
+    giving it, and their reason (questions D11)."""
 
     run: str
     check: str
@@ -139,6 +144,8 @@ class CarriedOn:
     run: str
     rehearsed: bool
     carried_on: m.PerformResult
+    decided: Mapping[str, Any] | None = None
+    """A rehearsal's decision, unrecorded: what the command would record (person-steps D6)."""
 
 
 async def carry_on_paused(
@@ -193,9 +200,10 @@ async def carry_on_paused(
         recordable(prepared.store, decided.emits, _commands(prepared, state, decided, given.reason))
         # A re-entered step runs again, so it's rehearsed first, with the steps after it (D10).
         runs = left.from_(left.at) if reentering else rest
-        if decided.result.get("failed"):
+        if "notice" in decided.result:
             # The question's limit fails the step: its notice says so, unrecorded, and the steps
-            # its timeout exit goes on to are rehearsed (question-timeouts D7; step-exits D9).
+            # its timeout exit goes on to are rehearsed (question-timeouts D7; step-exits D9). A
+            # person's step done with uncommitted changes left out says so too (person-steps D3).
             _send_notice(prepared, decided.result["notice"])
         if not runs:
             carried = await _nothing_after(prepared, paused, state.performance)
@@ -205,7 +213,7 @@ async def carry_on_paused(
                     prepared, Performed("flow", name), runs, direction, base, left.inputs
                 )
             )
-        return CarriedOn(paused.run_id, True, carried)
+        return CarriedOn(paused.run_id, True, carried, decided.result)
     theatre = session.theatre
     pinned = Ref("run", state.performance, paused.run_id)
     command = given.command(pinned, who)
@@ -222,6 +230,7 @@ async def carry_on_paused(
             lambda notice: _send_notice(prepared, notice.to_data()),
         )
         command = dataclasses.replace(command, changes=changes)
+    command = await _timed_out_person(backends, session, store, paused, decided, command)
     with stopped_says(prepared, state.performance), contextlib.ExitStack() as held:
         _claim(held, store, theatre, state.performance, lambda fresh: flow.decide(fresh, command))
         # Decided again, holding the claim: a discard, or another resume or answer, may have
@@ -254,10 +263,11 @@ async def carry_on_paused(
                 came_by=str(came["exit"]) if "exit" in came else None,
             )
         else:
-            if again.result.get("failed"):
+            if "notice" in again.result:
                 # Its limit failed the step: its notice says so, and its timeout exit routes on,
                 # or ends the performance with the work so far waiting for accept or discard
-                # (question-timeouts D7; step-exits D9).
+                # (question-timeouts D7; step-exits D9); or a person's step's done left out
+                # uncommitted changes (person-steps D3).
                 _send_notice(prepared, again.result["notice"])
             say_stop(prepared.store, prepared.send, left.routes, left.at, carried_on)
             following, exit_ = left.after(carried_on)
@@ -266,9 +276,10 @@ async def carry_on_paused(
                 # discard it (step-exits D7).
                 to = left.routes.route(left.at, exit_)
                 await asyncio.to_thread(at_end, prepared, state.performance, carried_on.run_id, to)
-                summary = carried_on.summary("ended")
+                summary = (await _settled(prepared, paused, carried_on)).summary("ended")
             else:
                 done = await asyncio.to_thread(_steps_so_far, prepared, carried_on, step)
+                built_on = await _built_on_after(store, theatre, state.performance, fresh, paused)
                 summary = await _drive(
                     prepared,
                     left.steps,
@@ -278,7 +289,7 @@ async def carry_on_paused(
                     direction,
                     base,
                     earlier=done,
-                    built_on=_built_on(fresh),
+                    built_on=built_on,
                     before=carried_on.summary("ended"),
                     inputs=left.inputs,
                     came_by=exit_,
@@ -294,6 +305,46 @@ async def carry_on_paused(
         False,
         m.PerformResult(run=summary, performance=performance, landing=landed),
     )
+
+
+async def _timed_out_person(
+    backends: Backends,
+    session: Session,
+    store: EventStore,
+    paused: RunView,
+    decided: Allowed,
+    command: flow.Command,
+) -> flow.Command:
+    """``command`` with the changes a person's step's deadline passes on: the work so far,
+    unchanged, from its branch's first commit (person-steps design D4); else as it is."""
+    if not decided.result.get("personTimeout") or not isinstance(command, flow.Resume):
+        return command
+    from troupe.core.runs.done import step_changes
+
+    artifacts = backends.artifact_store(session)
+    changes = await asyncio.to_thread(
+        step_changes, store.vcs, artifacts, paused, str(paused.branch_base)
+    )
+    return dataclasses.replace(command, changes=changes)
+
+
+async def _settled(prepared: _Prepared, paused: RunView, carried_on: RunView) -> RunView:
+    """The run carried on, once its exit has ended the performance: a person's step's own work
+    just landed or went, so it's read again, to say where the work is now (person-steps D5)."""
+    if paused.person is None:
+        return carried_on
+    return await asyncio.to_thread(view_of, prepared.store, paused.run_id)
+
+
+async def _built_on_after(
+    store: EventStore, theatre: Path, performance: str, fresh: FlowState, paused: RunView
+) -> _BuiltOn | None:
+    """What the next step builds on. A person's step holds the work it was done with, or passes
+    on the work before it when it changed nothing: read again now its end is recorded."""
+    if paused.person is None:
+        return _built_on(fresh)
+    after, _ = await asyncio.to_thread(read_state, store, theatre, performance)
+    return _built_on(after)
 
 
 def _reentering(decided: Allowed) -> bool:

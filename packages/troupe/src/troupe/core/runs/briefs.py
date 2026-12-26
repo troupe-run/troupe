@@ -17,7 +17,7 @@ import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, Protocol
 
 from troupe.core.client import messages as m
 from troupe.core.value_text import value_text
@@ -170,6 +170,10 @@ class Earlier:
     """An actor's step's outputs, by name, as its run's end recorded them, empty when its run set
     none or didn't succeed; None when the actor declares none, or for a tool's step
     (agent-step-tools design D10)."""
+    person: Mapping[str, Any] | None = None
+    """A person's step: ``by``, who did it (None when troupe took its timeout exit), and
+    ``holder``, whether they hold its role; its ``message`` is theirs (person-steps, flows spec).
+    None for any other step."""
 
     def read_back(self, visit: int = 1) -> dict[str, Any]:
         """Its ``step.json``: the shape every kind of step reads back in
@@ -219,6 +223,8 @@ class Earlier:
             given = f" {self.tool.given()}" if self.tool.inputs else ""
             return f"Step {self.said}{given}: {self.outcome}.\n{self.tool.said()}"
         files = ", ".join(self.files) if self.files else "nothing"
+        if self.person is not None:
+            return self._person_brief(files)
         lines = [
             f"Step {self.said}: {self.outcome}.",
             f"Files it changed: {files}.",
@@ -228,6 +234,25 @@ class Earlier:
         if self.outputs:
             said = ", ".join(f"{key}: {value_text(value)}" for key, value in self.outputs.items())
             lines.append(f"Outputs: {said}")
+        return "\n".join(lines)
+
+    def _person_brief(self, files: str) -> str:
+        """A person's step's brief: who did it, as which role, the exit they took, the files
+        their commit changed, and their message in full (person-steps, flows spec)."""
+        person = self.person or {}
+        by = person.get("by")
+        if by is None:
+            return (
+                f"Step {self.said}: nobody did it by its deadline, so it took its exit "
+                f"{self.exit or 'timeout'}.\nFiles it changed: {files}."
+            )
+        held = "" if person.get("holder", True) else f", though they don't hold {self.actor}"
+        lines = [
+            f"Step {self.said}: done by {by}, as {self.actor}{held}, with the exit {self.exit}.",
+            f"Files {by}'s commit changed: {files}.",
+        ]
+        if self.message:
+            lines.append(f"What {by} said: {self.message}")
         return "\n".join(lines)
 
     def line(self) -> str:
@@ -289,6 +314,41 @@ def diff_counts(diff: bytes) -> tuple[int, int, int]:
             previous = (header, kind)
         counts[kind] += 1
     return counts["added"], counts["modified"], counts["deleted"]
+
+
+class StepEnd(Protocol):
+    """What a brief reads of a run's view: a RunView, which this module mustn't import."""
+
+    @property
+    def person(self) -> dict[str, Any] | None: ...
+    @property
+    def exited(self) -> dict[str, Any] | None: ...
+    @property
+    def exited_by(self) -> dict[str, Any] | None: ...
+    @property
+    def ended(self) -> dict[str, Any] | None: ...
+
+
+def said_last(view: StepEnd) -> str | None:
+    """What a step said last: a person's ``--message``, its exit's reason, or its run's result's
+    message (person-steps, flows spec)."""
+    if view.person is None:
+        return final_message(view.ended)
+    reason = (view.exited or {}).get("reason")
+    return str(reason) if reason else None
+
+
+def done_by(view: StepEnd) -> dict[str, Any] | None:
+    """Who did a person's step, by handle or identity, and whether they hold its role, or None
+    for ``by`` when troupe took its timeout exit; None for any other step, or one not yet exited
+    (person-steps, flows spec)."""
+    if view.person is None or view.exited is None:
+        return None
+    by = view.exited_by or {}
+    if by.get("kind") != "human":
+        return {"by": None, "holder": True}
+    handle = (by.get("person") or {}).get("handle")
+    return {"by": str(handle or by.get("id")), "holder": (view.exited or {}).get("holder", True)}
 
 
 def final_message(ended: dict[str, Any] | None) -> str | None:

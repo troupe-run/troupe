@@ -423,7 +423,11 @@ def _value(state: FlowState, question: record.Question, command: Answer) -> valu
 def not_asking_refusal(state: FlowState) -> Refusal:
     """answer, or question, naming a performance that asks nothing, with a fix for the state it's
     in (D9): a second answer comes here too, since once answered it asks nothing."""
-    if state.phase == "paused":
+    if state.phase == "paused" and state.latest.person is not None:
+        from troupe.core.runs import flow_person  # builds on this module (person-steps D4)
+
+        said, fix = f"it {flow_person.waits_said(state.latest)}", paused_fix(state)
+    elif state.phase == "paused":
         said, fix = "it's paused on a wait", paused_fix(state)
     else:
         said, fix = state_said(state)

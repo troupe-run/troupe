@@ -45,10 +45,10 @@ Each actor's step has:
 
 | Field | Required | What it is |
 |---|---|---|
-| `performer` | Yes | Who does the step: an actor, by its name in your config, or a role one agent holds ([below](#name-a-role-not-an-agent)) |
+| `performer` | Yes | Who does the step: an actor, by its name in your config, or a role one agent holds ([below](#name-a-role-not-an-agent)). A role only people hold makes it a person's step, which whoever holds the role does ([Do a step yourself](do-a-step-yourself.md)) |
 | `next` | No | Where the step goes when it's done: a step's id, or `land`, `discard` or `stop`. Or a map of its [exits](#how-a-step-ends-its-exit), each to a step or an end. Without it, this step ends the flow, and the work lands through troupe's [landing check](../the-company/approvals-and-decisions.md#the-landing-check) |
 | `direction` | No | What this step is asked to do, on top of the direction you give the whole flow |
-| `timeout` | No | How long the step's run may go on, such as `30m`. It wins over its actor's and the theatre's `runs.timeout`, and `troupe perform --timeout` wins over it. See [A run's limits](../the-company/performances-and-runs.md#a-runs-limits) |
+| `timeout` | No | How long the step's run may go on, such as `30m`. It wins over its actor's and the theatre's `runs.timeout`, and `troupe perform --timeout` wins over it. See [A run's limits](../the-company/performances-and-runs.md#a-runs-limits). A person's step has until its `timeout` from when it starts waiting, its deadline; it has no deadline without one ([Do a step yourself](do-a-step-yourself.md)) |
 | `runs` | No | The step's other [run limits](../the-company/performances-and-runs.md#a-runs-limits), which win over its actor's. Its run timeout is its `timeout`, so a step's `runs.timeout` is refused |
 | `tools` | No | The tools this step's agent may call mid-step to pause its run, such as `[wait]`. Without it, the step uses its actor's `tools`; `[]` offers none. See [Let an actor wait mid-step](#let-an-actor-wait-mid-step) |
 
@@ -152,9 +152,11 @@ steps:
 ```
 
 The step runs the agent that holds the role, exactly as if it named it: its runner, effects and outputs, and the
-step's exits on its Finish tool. The role must be held by exactly one agent and no person, and the agent must work in a
-worktree ([Configure roles](configure-roles.md#give-a-role-to-an-agent)). troupe settles which agent when the
-performance starts, so changing who holds the role later doesn't change a performance already going.
+step's exits on its Finish tool. To run an agent, the role must be held by exactly one agent and no person, and the
+agent must work in a worktree ([Configure roles](configure-roles.md#give-a-role-to-an-agent)). A role only people hold
+makes the step a person's instead: troupe stops at it, and whoever holds the role does it ([Do a step
+yourself](do-a-step-yourself.md)). A role nobody holds is refused while people are configured. troupe settles which
+agent when the performance starts, so changing who holds the role later doesn't change a performance already going.
 
 Rehearsing shows it, `performer: editor (held by agent claude-editor)`, and perform says
 `troupe: step review: run <id> starting (claude-editor, as editor)`. Its [lineage](../the-company/lineage.md) records
@@ -692,7 +694,9 @@ What an agent gives it when it calls it mid-step:
 no question and asks no source. It shows the step the flow starts at, then every step an exit reaches, as it would
 start, with each of its exits and where it goes: the next step, `land`, `discard` or `stop`, or the performance's
 end, such as `failed → ends failed` and `timeout → ends timed-out` when they're unrouted. An actor's step shows its
-runner, stage, effects and workspace. A tool's step shows its inputs, and what it would work out as it starts:
+runner, stage, effects and workspace. A person's step shows the role and who holds it, `performer: editor (done by
+a person who holds it: ada, sam)`, with what it's told and its timeout, and no runner or workspace ([Do a step
+yourself](do-a-step-yourself.md)). A tool's step shows its inputs, and what it would work out as it starts:
 
 - an `ask`: who it would go to (`to`), and its time limit, each with where it came from;
 - a `wait-for`: its time limit, the source and the endpoint troupe would ask, the repository (the step's `repo`, or
@@ -759,8 +763,10 @@ and what's wrong:
 - **No step has `approvers`**, and no actor has them either: an approval is a step of its own.
 - **No step has `runs.timeout`.** A step's run timeout is its `timeout`, and the refusal gives the command that sets
   it.
-- **Each step names an actor your config has, or a tool troupe has.** Removing an actor a flow uses is refused too,
-  naming the flow and the step.
+- **Each step names an actor your config has, a role, or a tool troupe has.** A role must be held by exactly one
+  agent and no person, or only by people, which makes the step a person's; a role nobody holds is refused while
+  people are configured. Removing an actor a flow uses is refused too, naming the flow and the step, and so is
+  taking a step's role from its last holder.
 - **A step's id is a name**, as an actor's is, and not one troupe reserves.
 - **A tool step's inputs are the ones it declares, each of its type.** A missing, unknown or malformed input is
   refused, naming the input and what it takes, never repeating the value. An ask's recommendation must be a valid
@@ -772,7 +778,8 @@ and what's wrong:
 - **A reference's type fits the input it fills.** A duration fills a duration, and a choice fills a choice whose
   labels include all of its own. Bounds are checked on the value, when the step runs.
 - **Each step's actor works in its own worktree.** A flow's steps build on each other away from your files, so an
-  actor that works in the theatre (`workspace: theatre`) can't be a step.
+  actor that works in the theatre (`workspace: theatre`) can't be a step. A person's step has a worktree of its own
+  too, on the step's branch.
 - **A flow's name isn't an actor's or a role's.** Actors, roles and flows share one set of names, the built-in
   `director` included, so `troupe perform <name>` knows which to run. `troupe`, `land`, `discard` and `stop` are
   reserved, so no flow, and no step, can take them either.

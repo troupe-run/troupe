@@ -119,7 +119,8 @@ Config also lists the **people** in the theatre, each by a handle, with the emai
 hold, such as `.troupe/people/sam.yaml` holding `emails: [sam@example.com]` and `roles: [qa]`. Only an email
 identifies a person, and every email listed is visible to anyone who can read the repository. An agent holds a role
 the same way, by its actor's `roles`, such as `roles: [editor]`, and a flow's step whose performer is that role runs
-the agent. A role a step names is held by exactly one agent and no person.
+the agent. A role a step names is held by exactly one agent and no person, or only by people: then it's a person's
+step, which whoever holds the role does and finishes with `troupe done` ([Do a step yourself](../stagecraft/do-a-step-yourself.md)).
 [Configure roles and people](../stagecraft/configure-roles.md) shows how.
 
 Declaring roles, listing who holds them, and answering for one are built. How troupe uses them
@@ -137,7 +138,8 @@ Declaring roles, listing who holds them, and answering for one are built. How tr
   way.
 - **Lineage records who acted, in which role, and whether they held it.** An answer names the role and
   says `holder: true` or `false`, beside the person the actor matched. A step done by an agent for its role records
-  the exit as the agent's, in the role, with `holder: true`.
+  the exit as the agent's, in the role, with `holder: true`. A person's step records it as the person's, with
+  `holder: false` when they finished it with `--override`.
 - **troupe can act by itself,** recorded as an actor of kind `system`: that's how lineage shows a change troupe
   observed, such as a merge, by the source's own actor (`github@<host>`).
 

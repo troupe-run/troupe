@@ -62,6 +62,10 @@ CODES: dict[str, str] = {
     "resume failed the step.",
     PERFORMANCE_VISIT_LIMIT: "A step's exit routed to a step that has had its visit limit's "
     "runs, so it didn't run again, and the step exits failed (visit-limit) instead.",
+    "step.uncommitted-left-out": "troupe done took a commit for a person's step while its "
+    "worktree had changes that weren't committed, or was gone: they aren't in the step's work.",
+    "step.branch-kept": "troupe kept a person's step's branch once its work settled: it's "
+    "checked out somewhere, or has moved on since the step was done.",
     "performance.older-record": "A performance was recorded by troupe before 0.8.0: status and "
     "logs show it as recorded, and only troupe discard ends it while it's open.",
     "performance.split": "A performance's history isn't one line: branches that each carried "

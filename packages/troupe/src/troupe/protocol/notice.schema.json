@@ -1264,6 +1264,61 @@
       ],
       "properties": {
         "code": {
+          "const": "step.uncommitted-left-out"
+        },
+        "details": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "step"
+          ],
+          "properties": {
+            "step": {
+              "description": "The person's step: its id.",
+              "$ref": "client/run.schema.json#/$defs/stepId"
+            },
+            "files": {
+              "description": "The worktree's files that weren't committed, relative to the repository's top level. Absent: the worktree was gone, so troupe couldn't look.",
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "required": [
+        "details"
+      ],
+      "properties": {
+        "code": {
+          "const": "step.branch-kept"
+        },
+        "details": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "branch"
+          ],
+          "properties": {
+            "branch": {
+              "description": "The person's step's branch troupe kept.",
+              "$ref": "events/run-started.schema.json#/$defs/branchWorkspace/properties/branch"
+            }
+          }
+        }
+      }
+    },
+    {
+      "required": [
+        "details"
+      ],
+      "properties": {
+        "code": {
           "const": "wait-for.no-such-pr"
         },
         "details": {

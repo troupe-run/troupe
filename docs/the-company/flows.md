@@ -14,6 +14,7 @@ that rejects throws the work away.
 
 A flow in your config is a map of steps by id. Each actor's step names its *performer*, the actor that runs it or a
 role one agent holds, which runs that agent ([Build a flow](../stagecraft/build-a-flow.md#name-a-role-not-an-agent)),
+or a role only people hold, which makes it a person's step ([Do a step yourself](../stagecraft/do-a-step-yourself.md)),
 and its `next`, where it goes when it's done, or a map of its exits and where each goes; `start` names the step the flow
 starts at.
 [Build a flow](../stagecraft/build-a-flow.md) shows how to write one. `troupe perform <flow>` runs its steps from
@@ -28,7 +29,7 @@ troupe: step write: run 5e1f… starting; …
 - **Each step takes an exit as it ends**, and the exit says where the flow goes: on to a step, or to one of the ends
   `land` (the work lands), `discard` (it's thrown away) or `stop` (the performance stops, its work held). A step's
   own exit is `done`, or the exits its `next` names, such as `approve`, `amend` and `reject`, among which its agent
-  chooses with the Finish tool, and an ask's answer can be its exit. troupe takes `failed` (it failed, crashed or
+  chooses with the Finish tool, a person picks with `troupe done`, and an ask's answer can be its exit. troupe takes `failed` (it failed, crashed or
   couldn't start) and `timeout` (its time ran out), which a step can route too; unrouted, they end the performance
   `failed` or `timed-out` with its work held ([When a flow stops](#when-a-flow-stops)). Each run records its exit with
   its end, as `Run.Exited`, with who chose it and why, and a run cancelled with Ctrl-C records none.
@@ -92,11 +93,11 @@ flows:
 
 ## When a flow waits
 
-A flow waits only where a step waits: a [tool step](#tool-steps) that pauses or asks, an agent waiting mid-step, or a
-landing that conflicts. `troupe perform` stops there with exit 4, and says what it waits for. `troupe diff
-<performance>` shows the flow's work so far. Whatever carries it on (`troupe resume`, `troupe answer`) runs the rest
-of the flow in your terminal, with config as it was when the flow started: an edit made while it waited doesn't
-change what it runs.
+A flow waits only where a step waits: a [tool step](#tool-steps) that pauses or asks, an agent waiting mid-step, a
+[person's step](../stagecraft/do-a-step-yourself.md), or a landing that conflicts. `troupe perform` stops there with
+exit 4, and says what it waits for. `troupe diff <performance>` shows the flow's work so far. Whatever carries it on
+(`troupe resume`, `troupe answer`, `troupe done`) runs the rest of the flow in your terminal, with config as it was
+when the flow started: an edit made while it waited doesn't change what it runs.
 
 ## Tool steps
 

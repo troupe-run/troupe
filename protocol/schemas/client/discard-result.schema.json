@@ -49,6 +49,36 @@
           }
         }
       }
+    },
+    "branches": {
+      "description": "Every person's step's own branch (troupe/<performance>/<step>-<visit>) the discard reached as it removed worktrees, or in a rehearsal would reach: deleted, or kept, saying why. A rehearsal decides each by the same check, deleting nothing. Absent: it reached none, as for a run with no person's step or a branch already gone.",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "title": "A person's step's branch",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "deleted"
+        ],
+        "properties": {
+          "name": {
+            "description": "The branch, by its name.",
+            "type": "string",
+            "minLength": 1
+          },
+          "deleted": {
+            "description": "Whether troupe deleted it, or in a rehearsal would: false when it kept it, or would, saying why in reason and, unless rehearsed, a step.branch-kept notice.",
+            "type": "boolean"
+          },
+          "reason": {
+            "description": "Why it's kept, or would be, as its step.branch-kept notice says it: it's checked out elsewhere, it has moved on since the step was done, or troupe couldn't delete it. Absent: it's deleted, or would be.",
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
     }
   }
 }

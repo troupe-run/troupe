@@ -64,6 +64,13 @@ async def _answer(request: Any, session: Session, send: Send) -> Message:  # noq
     return await carried_with_waits(await answer(request, session, send), session)
 
 
+async def _done(request: Any, session: Session, send: Send) -> Message:  # noqa: ANN401
+    from troupe.core.runs.done import done
+    from troupe.core.runs.holding import carried_with_waits
+
+    return await carried_with_waits(await done(request, session, send), session)
+
+
 async def _question(request: Any, session: Session, send: Send) -> Message:  # noqa: ANN401
     from troupe.core.runs.questions import question
 
@@ -81,5 +88,6 @@ def methods() -> Mapping[str, Method]:
         "discard": Method(m.DiscardRequest, _discard),
         "resume": Method(m.ResumeRequest, _resume),
         "answer": Method(m.AnswerRequest, _answer),
+        "done": Method(m.DoneRequest, _done),
         "question": Method(m.QuestionRequest, _question),
     }

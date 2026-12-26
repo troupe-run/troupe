@@ -391,6 +391,43 @@ class _ToolStepPlan:
         return {"tool": self.tool, **_routed(self.position)}
 
 
+@dataclass(frozen=True)
+class _PersonStepPlan:
+    """A person's step: the role whose holders do it, where it is in the performance, what it's
+    told, and how long it waits (person-steps design D8). It has no actor, runner or limits: the
+    person works on its branch and finishes it with troupe done."""
+
+    role: str
+    position: StepPosition
+    config: tuple[str, ...]
+    """The config version the performance runs with: its run records it."""
+    own_direction: str | None = None
+    """The step's own direction in its flow; None when it sets none."""
+    timeout: str | None = None
+    """The step's ``timeout``, as config wrote it: how long it waits for troupe done before troupe
+    resume takes its timeout exit (design D4). None: it waits however long it takes."""
+    holders: tuple[str, ...] = ()
+    """The handles of the people who held its role when the performance started; none with no
+    people configured, when anyone may do it."""
+
+    @property
+    def step_id(self) -> str:
+        """The step's id (spec: step-references)."""
+        return self.position.step
+
+    @property
+    def exits(self) -> tuple[str, ...]:
+        """The exits the person chooses among with troupe done --exit: its choosable exits when it
+        has two or more, else none, as its single exit is taken without a choice."""
+        choosable = self.position.all_routes().choosable(self.step_id)
+        return tuple(choosable) if len(choosable) > 1 else ()
+
+    def recorded(self) -> dict[str, Any]:
+        """The step as Performance.Started records it: its role and no actor, which is how a
+        reader tells a person's step (design D8)."""
+        return {"performer": self.role, "role": self.role, **_routed(self.position)}
+
+
 def _routed(position: StepPosition) -> dict[str, Any]:
     """A step's ``exits`` as Performance.Started records them: where each goes (step-exits design
     D11), and its visit limit with what set it (step-loops design D7). ``next`` is no longer
@@ -402,8 +439,8 @@ def _routed(position: StepPosition) -> dict[str, Any]:
     }
 
 
-Step = _StepPlan | _ToolStepPlan
-"""One step of a performance: an actor's or a tool's."""
+Step = _StepPlan | _ToolStepPlan | _PersonStepPlan
+"""One step of a performance: an actor's, a tool's or a person's."""
 
 
 def _unknown(merged: Merged, name: str, known: list[str], performed: bool) -> TroupeError:
@@ -513,7 +550,6 @@ def plan_steps(
     each step's visit limit is resolved from, or, carrying on, the limits the performance's start
     recorded, which it keeps (step-loops design D1, D7)."""
     from troupe.core.config import flow_graph
-    from troupe.core.config.agent_roles import agent_for
 
     if at is None:
         # Config recorded before the shared and reserved names can break them: perform mustn't
@@ -573,23 +609,49 @@ def plan_steps(
                 sources={"sources": merged.config.get("sources", {})},
             )
             continue
-        role = roles.get(sid)
-        performer = agent_for(merged.config, role) if role is not None else None
-        what = _from_config(merged, performer or str(step["performer"]), step=(name, sid, step))
-        if "tools" in step:
-            # A step's own list replaces its actor's, so [] offers nothing (#640 Q4).
-            what = dataclasses.replace(what, tools=tuple(step["tools"]))
-        _refuse_cannot_pause(what, sid, name)
-        planned[sid] = _StepPlan(what, position, step.get("direction"))
+        planned[sid] = _performer_plan(merged, name, sid, step, position, roles.get(sid))
     return Performed("flow", name), Plan(at if at is not None else start, planned, routes)
+
+
+def _performer_plan(
+    merged: Merged,
+    flow: str,
+    sid: str,
+    step: Mapping[str, Any],
+    position: StepPosition,
+    role: str | None,
+) -> _StepPlan | _PersonStepPlan:
+    """A flow's step that a performer does: a person's, when its role is one only people hold
+    (person-steps design D8), else the agent's that holds its role, or the actor it names."""
+    from troupe.core import people
+    from troupe.core.config.agent_roles import agent_for, performed_by
+
+    if role is not None and performed_by(merged.config, role) == "people":
+        return _PersonStepPlan(
+            role,
+            position,
+            merged.heads,
+            step.get("direction"),
+            timeout=step.get("timeout"),
+            holders=people.holders(merged.config, role),
+        )
+    performer = agent_for(merged.config, role) if role is not None else None
+    what = _from_config(merged, performer or str(step["performer"]), step=(flow, sid, step))
+    if "tools" in step:
+        # A step's own list replaces its actor's, so [] offers nothing (#640 Q4).
+        what = dataclasses.replace(what, tools=tuple(step["tools"]))
+    _refuse_cannot_pause(what, sid, flow)
+    return _StepPlan(what, position, step.get("direction"))
 
 
 def _step_roles(config: Mapping[str, Any], steps: Mapping[str, Any]) -> dict[str, str]:
     """The role each step whose performer is a role names, by step id; ``agent_for`` then gives
-    the one agent that holds it now, at the performance's start (agent-roles design D7). Config's
-    checks guarantee one; a config recorded before them that has none is refused with config's
-    problem, before anything is recorded."""
-    from troupe.core.config.agent_roles import agent_for, holder_problems
+    the one agent that holds it now, at the performance's start (agent-roles design D7), or it's
+    a person's step (person-steps design D8). Config's checks guarantee one or the other; a config
+    recorded before them that has neither is refused with config's problem, before anything is
+    recorded."""
+    from troupe.core import people
+    from troupe.core.config.agent_roles import agent_for, holder_problems, performed_by
     from troupe.core.config.kinds import _refuse
     from troupe.core.roles import names
 
@@ -600,7 +662,11 @@ def _step_roles(config: Mapping[str, Any], steps: Mapping[str, Any]) -> dict[str
         performer = step.get("performer") if isinstance(step, Mapping) else None
         if not isinstance(performer, str) or performer in actors or performer not in declared:
             continue
-        if agent_for(config, performer) is None:
+        if performed_by(config, performer) == "agent":
+            unheld = agent_for(config, performer) is None
+        else:
+            unheld = not people.holders(config, performer) and bool(people.declared(config))
+        if unheld:
             _refuse(holder_problems(config))
         found[sid] = performer
     return found

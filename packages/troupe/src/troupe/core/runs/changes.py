@@ -14,7 +14,7 @@ that never came true. Either way nothing is lost: the diff stays in the artifact
 """
 
 import asyncio
-from collections.abc import Callable, Collection
+from collections.abc import Callable, Collection, Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -23,6 +23,7 @@ from troupe.core.client.dispatch import Send
 from troupe.core.client.session import Session
 from troupe.core.errors import TroupeError
 from troupe.core.events import EventStore
+from troupe.core.events.decider import Effect
 from troupe.core.notices import Notice
 from troupe.core.runs.backends import Backends
 from troupe.core.runs.flow import FINAL, WENT_ON
@@ -34,6 +35,7 @@ from troupe.core.runs.queries import (
     read_runs,
     resolve_ref,
 )
+from troupe.core.runs.step_branches import StepBranch, delete_step_branch, predict_step_branch
 from troupe.core.stores import local_dir
 from troupe.core.workspaces import remove_worktree, worktree_path
 
@@ -139,15 +141,44 @@ def sweep_worktrees(
     announce: Callable[[Notice], None],
     *,
     skip: Collection[str] = (),
-) -> None:
+) -> list[StepBranch]:
     """Remove every worktree ``performance`` made that's still there, but those in ``skip``,
     each failure a workspace.not-removed notice: a flow that ends leaves none behind, though a
     removal failed when the next step was built on one, or perform stopped right after (flows
     spec, "A stopped flow stops whole"; #553 deep review pass 9, N9-2). It runs after the
     command's record, so a run whose changes aren't settled by then, by this command or before,
     keeps its worktree: never removed with no event saying so, unless a later step took its
-    work on (#553 reviews r4, r15; owner, 2026-11-30)."""
+    work on (#553 reviews r4, r15; owner, 2026-11-30). It says what became of each person's
+    step's branch it reached: deleted, or kept (person-steps design D5)."""
     runs = read_runs(store)
+    branches: list[StepBranch] = []
+    for run_id in swept(runs, theatre, performance, skip=skip):
+        view = runs[run_id]
+        if worktree_path(theatre, run_id).exists():
+            try:
+                remove_worktree(store.vcs, theatre, run_id, announce)
+            except TroupeError:
+                where = worktree_path(theatre, run_id).relative_to(theatre).as_posix()
+                announce(not_removed(theatre, run_id, where))
+                continue
+        # A person's step's branch goes with its worktree (person-steps design D5).
+        if (branch := delete_step_branch(store.vcs, view, announce)) is not None:
+            branches.append(branch)
+    return branches
+
+
+def swept(
+    runs: dict[str, RunView],
+    theatre: Path,
+    performance: str,
+    *,
+    skip: Collection[str] = (),
+    settled: Collection[str] = (),
+) -> list[str]:
+    """The runs of ``performance`` a sweep reaches, in step order: each with a worktree still
+    there, or a person's step, whose changes are settled, but those in ``skip``. ``settled``: runs
+    the command settles, read as settled before it records that, so a rehearsal reaches what its
+    sweep would (person-steps design D5)."""
     mine = performance_runs(performance, runs)
     # A run whose work went on (a later step started on it, or it changed nothing) is done with
     # only once a later step took it on: one whose work never landed (its branch stopped there)
@@ -156,17 +187,48 @@ def sweep_worktrees(
     taken_on = {
         str((runs[run_id].started or {}).get("workspace", {}).get("builtOn")) for run_id in mine
     }
+    reached: list[str] = []
     for run_id in mine:
-        if run_id in skip or not worktree_path(theatre, run_id).exists():
+        view = runs[run_id]
+        there = worktree_path(theatre, run_id).exists()
+        if run_id in skip or not (there or view.person is not None):
             continue
-        state = (runs[run_id].changes() or {}).get("state")
-        if not (state in FINAL or (state in WENT_ON and run_id in taken_on)):
+        state = "discarded" if run_id in settled else (view.changes() or {}).get("state")
+        if state in FINAL or (state in WENT_ON and run_id in taken_on):
+            reached.append(run_id)
+    return reached
+
+
+def rehearsed_branches(
+    store: EventStore,
+    theatre: Path,
+    performance: str,
+    effects: Sequence[Effect],
+    settled: Collection[str],
+) -> list[StepBranch]:
+    """What a discard's ``effects`` would do with each person's step's branch they reach, in the
+    order they'd reach it, deleting nothing: each run a ``remove`` names, then each a ``sweep``
+    would reach, ``settled`` being the runs the discard settles (person-steps design D5). Only the
+    record changes what a sweep reaches, and only for the runs it settles."""
+    runs = read_runs(store)
+    branches: list[StepBranch] = []
+    seen: set[str] = set()
+    ordered = sorted(effects, key=lambda effect: effect.phase == "after")
+    for effect in ordered:
+        if effect.kind == "remove":
+            reached = [str(effect.arguments["run"])]
+        elif effect.kind == "sweep":
+            skip = effect.arguments.get("skip", ())
+            reached = swept(runs, theatre, performance, skip=skip, settled=settled)
+        else:
             continue
-        try:
-            remove_worktree(store.vcs, theatre, run_id, announce)
-        except TroupeError:
-            where = worktree_path(theatre, run_id).relative_to(theatre).as_posix()
-            announce(not_removed(theatre, run_id, where))
+        for run_id in (run_id for run_id in reached if run_id in runs and run_id not in seen):
+            seen.add(run_id)
+            worktree = worktree_path(theatre, run_id)
+            branch = predict_step_branch(store.vcs, runs[run_id], worktree)
+            if branch is not None:
+                branches.append(branch)
+    return branches
 
 
 def _accept(

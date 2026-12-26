@@ -13,7 +13,7 @@ from hypothesis import strategies as st
 
 from configtesting import TESTER
 from troupe.core import roles
-from troupe.core.config.agent_roles import agent_for, agents_holding
+from troupe.core.config.agent_roles import agent_for, agents_holding, performed_by
 from troupe.core.config.kinds import Problem, problems
 from troupe.core.config.projection import render
 
@@ -151,32 +151,36 @@ def test_a_person_holding_a_role_an_agent_performs_is_refused_naming_both() -> N
     assert "troupe config set --json people.sam.roles='[]'" in problem.fix
 
 
-def test_a_role_only_people_hold_is_refused_with_a_fix_that_also_takes_it_from_them() -> None:
-    problem = _only(_config(people={"sam": ["editor", "reviewer"]}))
+def test_a_role_only_people_hold_is_a_person_step() -> None:
+    config = _config(people={"sam": ["editor", "reviewer"]})
+    assert problems(config) == []
+    assert performed_by(config, "editor") == "people"
+    assert agent_for(config, "editor") is None
+
+
+def test_a_role_nobody_holds_with_people_configured_is_refused_naming_the_step() -> None:
+    problem = _only(_config(people={"ada": ["reviewer"]}))
     assert problem.path == PERFORMER
-    assert "no agent holds it (the person sam holds it)" in problem.rule
-    # One change gives it to an agent and takes it from sam, or it'd be refused as shared next.
-    assert (
-        "troupe config set --json actors.<agent>.roles='[\"editor\"]' "
-        "people.sam.roles='[\"reviewer\"]'"
-    ) in problem.fix
-    assert agent_for(_config(people={"sam": ["editor"]}), "editor") is None
-
-
-def test_a_role_nobody_holds_is_refused_naming_the_step() -> None:
-    problem = _only(_config())
-    assert problem.path == PERFORMER
-    assert "names the role editor as its performer, but no agent holds it:" in problem.rule
-    assert ("roles", "editor") in problem.related
-
-
-def test_the_built_in_director_as_a_performer_is_refused_as_no_agents() -> None:
-    problem = _only(_config(performer="director"))
-    assert problem.path == PERFORMER
-    assert "no agent holds it" in problem.rule
-    # An agent can't list a built-in role, so the fix offers only an actor (#910 review).
-    assert "actors.<agent>" not in problem.fix
+    assert problem.rule.startswith(
+        "Step review of publish names the role editor as who does it, but nobody holds editor:"
+    )
+    # Every actor's and every person's roles: a merge that takes the last holder away conflicts.
+    assert {("roles", "editor"), ("actors",), ("people",)} <= set(problem.related)
+    assert "troupe config set --json people.<handle>.roles='[\"editor\"]'" in problem.fix
     assert "troupe config set flows.publish.steps.review.performer=<actor>" in problem.fix
+
+
+def test_a_role_nobody_holds_with_no_people_configured_is_a_person_step_anyone_does() -> None:
+    config = _config()
+    assert problems(config) == []
+    assert performed_by(config, "editor") == "people"
+
+
+def test_the_built_in_director_as_a_performer_is_a_person_step() -> None:
+    assert problems(_config(performer="director")) == []
+    assert problems(_config(people={"ada": ["director"]}, performer="director")) == []
+    problem = _only(_config(people={"ada": ["editor"]}, performer="director"))
+    assert "nobody holds director" in problem.rule
 
 
 def test_a_role_no_step_names_may_be_held_by_any_number_of_agents_and_people() -> None:
@@ -224,13 +228,17 @@ def test_a_roles_agent_working_in_the_theatre_is_refused_naming_its_workspace() 
 @given(
     agents=st.sets(st.sampled_from(["a-one", "a-two", "a-three"])),
     handles=st.sets(st.sampled_from(["p-one", "p-two"])),
+    someone_else=st.booleans(),
 )
-def test_a_step_named_role_is_accepted_exactly_when_one_agent_and_no_person_holds_it(
-    agents: set[str], handles: set[str]
+def test_a_step_named_role_is_accepted_exactly_when_the_holder_table_says(
+    agents: set[str], handles: set[str], someone_else: bool
 ) -> None:
-    config = _config({a: ["editor"] for a in agents}, {h: ["editor"] for h in handles})
+    people = {h: ["editor"] for h in handles} | ({"p-other": ["reviewer"]} if someone_else else {})
+    config = _config({a: ["editor"] for a in agents}, people)
     found = problems(config)
-    if len(agents) == 1 and not handles:
+    # One agent and no person: the agent's step. No agent: a person's step, when people hold it
+    # or no people are configured (person-steps design D2).
+    if (len(agents) == 1 and not handles) or (not agents and (handles or not people)):
         assert found == []
         return
     assert found
@@ -240,6 +248,8 @@ def test_a_step_named_role_is_accepted_exactly_when_one_agent_and_no_person_hold
         spans = {problem.path, *problem.related}
         assert PERFORMER in spans or not agents
         assert all(holder in spans for holder in holders)
+        if not agents:
+            assert {("actors",), ("people",)} <= spans
 
 
 # Requirement: A role's rename carries the agents that hold it and the steps it performs

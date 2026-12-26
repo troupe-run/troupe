@@ -31,6 +31,7 @@ from troupe.core.commands import run_command
 from troupe.core.errors import TroupeError
 from troupe.core.vcs import (
     Applicability,
+    BranchKept,
     Captured,
     Clone,
     FileStates,
@@ -43,6 +44,7 @@ from troupe.core.vcs import (
 )
 from troupe.platform.processes import Completed, EnvironmentPolicy, ProcessWaitCallback
 from troupe_vcs_git import defaults
+from troupe_vcs_git.branches import Branches
 from troupe_vcs_git.merges import Merges
 from troupe_vcs_git.states import States
 from troupe_vcs_git.worktrees import Worktrees
@@ -161,6 +163,7 @@ class GitAdapter:
         self._common: Path | None = None
         self._state: _State | None = None
         self._worktrees = Worktrees(self)
+        self._branches = Branches(self, self._worktrees)
         self._states = States(self)
         self._merges = Merges(self)
 
@@ -196,15 +199,16 @@ class GitAdapter:
         timeout: float,
         max_output_bytes: int,
         input: bytes | None = None,
+        policy: EnvironmentPolicy | None = None,
     ) -> Completed:
-        """Run ``git args`` in ``cwd`` within the limits given; any exit status outside ``allow``
-        is vcs.failed."""
+        """Run ``git args`` in ``cwd`` within the limits given, with the adapter's environment
+        policy unless ``policy`` is given; any exit status outside ``allow`` is vcs.failed."""
         argv = ["git", *args]
         self.commands_run += 1
         completed = run_command(
             argv,
             cwd=cwd,
-            policy=self.policy,
+            policy=self.policy if policy is None else policy,
             timeout=timeout,
             max_output_bytes=max_output_bytes,
             announce_after=self.announce_after,
@@ -540,6 +544,42 @@ class GitAdapter:
 
     def has_tree(self, tree: str) -> bool:
         return self._worktrees.has_tree(tree)
+
+    # A person step's branch (person-steps design D11), in troupe_vcs_git.branches.
+
+    def add_branch_worktree(self, path: Path, branch: str, at: str) -> None:
+        self._branches.add_branch_worktree(path, branch, at)
+
+    def uncommitted_in(self, path: Path) -> tuple[str, ...]:
+        return self._branches.uncommitted_in(path)
+
+    def commit_worktree(self, path: Path, message: str) -> str | None:
+        return self._branches.commit_worktree(path, message)
+
+    def resolve_commit(self, name: str) -> str | None:
+        return self._branches.resolve_commit(name)
+
+    def descends(self, commit: str, base: str) -> bool:
+        return self._branches.descends(commit, base)
+
+    def commits_since(self, base: str, tip: str) -> int:
+        return self._branches.commits_since(base, tip)
+
+    def capture_commits(
+        self, base: str, commit: str, leave_out: tuple[str, ...], out: Path
+    ) -> Captured:
+        return self._branches.capture_commits(base, commit, leave_out, out)
+
+    def branch_tip(self, branch: str) -> str | None:
+        return self._branches.branch_tip(branch)
+
+    def delete_branch(self, branch: str, expected: str) -> BranchKept | None:
+        return self._branches.delete_branch(branch, expected)
+
+    def branch_kept(
+        self, branch: str, expected: str, ignoring: Path | None = None
+    ) -> BranchKept | None:
+        return self._branches.branch_kept(branch, expected, ignoring)
 
     def shared_state(self) -> SharedState:
         return self._worktrees.shared_state()

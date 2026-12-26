@@ -37,7 +37,7 @@ from pathlib import Path
 from typing import Any
 from uuid import UUID, uuid4
 
-from troupe.core import artifacts, defaults, runtimes, tools
+from troupe.core import defaults, runtimes, tools
 from troupe.core.artifacts import ArtifactStore
 from troupe.core.client import messages as m
 from troupe.core.client.dispatch import Send
@@ -78,8 +78,9 @@ from troupe.core.runs.briefs import (
     ToolBrief,
     changed_files,
     direction_for,
-    final_message,
+    done_by,
     history_files,
+    said_last,
 )
 from troupe.core.runs.changes import landing, not_removed
 from troupe.core.runs.checks import audit_for, declared_effects, expected_data, expected_files_for
@@ -98,6 +99,7 @@ from troupe.core.runs.plan import (
     refuse_inputs_out_of_bounds,
 )
 from troupe.core.runs.plan import _from_config as _from_config
+from troupe.core.runs.plan import _PersonStepPlan as _PersonStepPlan
 from troupe.core.runs.plan import _StepPlan as _StepPlan
 from troupe.core.runs.plan import _ToolStepPlan as _ToolStepPlan
 from troupe.core.runs.plan import _What as _What
@@ -110,10 +112,9 @@ from troupe.core.runs.queries import (
 )
 from troupe.core.runs.recording import _as_troupe_error as _as_troupe_error
 from troupe.core.runs.recording import _Recorder as _Recorder
-from troupe.core.runs.recording import actor_run_started, performance_began, recording_failed
-from troupe.core.runs.rehearsals import rehearsed
-from troupe.core.runs.starting import Start, check_start
-from troupe.core.runs.tool_runs import run_tool_step, tool_starting
+from troupe.core.runs.recording import recording_failed
+from troupe.core.runs.rehearsals import rehearse_start, rehearsed
+from troupe.core.runs.tool_runs import run_tool_step
 from troupe.core.runtimes import RunRuntime
 from troupe.core.settings import read_step_visits
 from troupe.core.sources.observe import Checked
@@ -198,17 +199,17 @@ class _Ready:
     """Its run's limits, resolved (run-limits design D3)."""
 
 
-Ready = _Ready | _ToolStepPlan
-"""A step ready to run: an actor's, with every check made, or a tool's."""
+Ready = _Ready | _ToolStepPlan | _PersonStepPlan
+"""A step ready to run: an actor's, with every check made, a tool's, or a person's."""
 
 
 def _readied(
     prepared: _Prepared,
-    step: _StepPlan | _ToolStepPlan,
+    step: _StepPlan | _ToolStepPlan | _PersonStepPlan,
     merged: Merged,
     started: Mapping[str, Any] | None = None,
 ) -> Ready:
-    if isinstance(step, _ToolStepPlan):
+    if isinstance(step, _ToolStepPlan | _PersonStepPlan):
         return step
     return _ready(prepared, step, merged, started)
 
@@ -218,7 +219,11 @@ def _actors(steps: list[Ready]) -> list[_Ready]:
 
 
 async def _base(prepared: _Prepared, steps: list[Ready]) -> tuple[str, str] | None:
-    """The commit and prefix the performance's worktrees are made at, when any step has one."""
+    """The commit and prefix the performance's worktrees are made at, when any actor's step has
+    one; a person's step's branch is checked too, before any step runs (person-steps D9)."""
+    from troupe.core.runs.person_steps import check_branches
+
+    await asyncio.to_thread(check_branches, prepared.store.vcs, steps)
     actors = _actors(steps)
     if not any(ready.step.what.workspace == "worktree" for ready in actors):
         return None
@@ -264,7 +269,7 @@ async def perform(
         rehearsal = rehearsed(prepared, performing, list(steps.values()), direction, base, given)
         begun = _performance_start(str(uuid4()), performing, rehearsing, direction, given, flag)
         first = placed(steps[rehearsing.start], 1)
-        await asyncio.to_thread(_rehearse_start, prepared, first, begun)
+        await asyncio.to_thread(rehearse_start, prepared, first, begun)
         return m.PerformResult(rehearsal=rehearsal)
     # Now for real, just before the run: hand edits recorded, files written. The run uses the
     # config this leaves, and records its version.
@@ -315,39 +320,6 @@ def _performance_start(
         inputs=given,
         timeout=flag.seconds if flag else None,
     )
-
-
-def _rehearse_start(prepared: _Prepared, first: Ready, begun: PerformanceStart) -> None:
-    """Refuse, recording nothing, what the store would refuse of the performance's start and its
-    first run's, as the decider gives them (#591; flow-steps-map design D12). The batch is built
-    as perform would build it, in the theatre (a rehearsal plans no worktree) and with artifact
-    references worked out, not stored: what the store refuses doesn't depend on either."""
-    store = prepared.store
-    person = store.command(
-        via="cli", actor=prepared.person, stage=prepared.admission, performance=begun.performance_id
-    )
-    direction_ref = artifacts.reference(begun.direction.encode("utf-8"))
-    begun.direction_ref = direction_ref
-    run_id = str(uuid4())
-    if isinstance(first, _ToolStepPlan):
-        check_start(store, person, tool_starting(first, run_id, begun))
-        return
-    what = first.step.what
-    run = actor_run_started(
-        run_id=run_id,
-        what=what,
-        admission=prepared.admission.to_data(),
-        direction_ref=direction_ref,
-        workspace={"kind": "theatre"},
-        context_full=first.context_full,
-        passthrough=first.passthrough,
-        limits=first.limits,
-        step=first.step,
-        came_from=None,
-        runtime=first.runtime,
-    )
-    began = performance_began(begun, what.config, direction_ref)
-    check_start(store, person, Start(run, tuple(what.config), began))
 
 
 @contextlib.contextmanager
@@ -436,6 +408,7 @@ async def _drive(
     following: str | None = at
     taken = came_by
     entering = True
+    given: Mapping[str, values.Value] = inputs or {}
     while following is not None:
         ready = visiting(steps[following], following, seq, done)
         reentering, entering = entering and reenter is not None, False
@@ -452,7 +425,7 @@ async def _drive(
                 ready,
                 performance_id,
                 start=start if first else None,
-                given=inputs or {},
+                given=given,
                 earlier=done,
                 came_from=came_from(summary, taken),
             )
@@ -492,11 +465,27 @@ async def _drive(
             )
             following, seq, taken = ready.position.goes_on(exit_), seq + 1, exit_
             continue  # the work so far, and what it's built on, pass through unchanged (D5)
+        if isinstance(ready, _PersonStepPlan):
+            # Waiting for a person who holds its role: perform stops here, and troupe done
+            # carries it on (person-steps design D7).
+            from troupe.core.runs.person_steps import person_waits
+
+            return await person_waits(
+                prepared,
+                ready,
+                performance_id,
+                direction,
+                done,
+                given,
+                start=start,
+                built_on=built_on,
+                came_from=came_from(summary, taken),
+            )
         told = direction_for(
             direction,
             ready.step.own_direction,
             done,
-            inputs_data(inputs or {}),
+            inputs_data(given),
             ready.step.exits,
         )
         try:
@@ -511,7 +500,7 @@ async def _drive(
                     base,
                     start=start if ready.step.position.first else None,
                     built_on=built_on,
-                    history=history_files(done, inputs_data(inputs or {})),
+                    history=history_files(done, inputs_data(given)),
                     came_from=came_from(summary, taken),
                 )
             )
@@ -651,13 +640,14 @@ def _earlier(
         actor,
         str(outcome),
         changed_files(diff),
-        final_message(view.ended),
+        said_last(view),
         diff,
         tuple(logged.log),
         step_id=step_id,
         exit=(view.exited or {}).get("exit"),
         changes=_state_said(changes, going_on=going_on),
         outputs=_recorded_outputs(view) if declares_outputs else None,
+        person=done_by(view),
     )
 
 
@@ -1071,6 +1061,11 @@ def _write_history(worktree: Worktree, history: dict[str, bytes]) -> None:
         target.write_bytes(data)
 
 
+def _is_person_step(prepared: _Prepared, run_id: str) -> bool:
+    loaded = prepared.store.load(UUID(run_id))
+    return getattr(loaded, "person", None) is not None
+
+
 def _build(
     prepared: _Prepared,
     worktree: Worktree,
@@ -1104,6 +1099,10 @@ def _build(
         worktree = replace(worktree, own_baseline=worktree.baseline)
     _write_history(worktree, history)
     theatre = prepared.session.theatre
+    if _is_person_step(prepared, built_on.run_id):
+        # A person's step's worktree and branch stay while the performance carries on: they go
+        # when its work settles (person-steps design D5).
+        return worktree
     try:
         remove_worktree(vcs, theatre, built_on.run_id, announce)
     except TroupeError:

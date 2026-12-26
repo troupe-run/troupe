@@ -1,0 +1,408 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://troupe.run/protocol/error/step.schema.json",
+  "title": "Step errors",
+  "description": "The step.* error codes, a person's step's (troupe done, and making the step's branch), each with what its details hold. Validate an error against error.schema.json, which refers to this file and adds the fields every error has.",
+  "$defs": {
+    "codes": {
+      "description": "One branch per step.* code, for error.schema.json's oneOf.",
+      "oneOf": [
+        {
+          "properties": {
+            "code": {
+              "const": "step.not-waiting"
+            },
+            "details": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "performance"
+              ],
+              "properties": {
+                "performance": {
+                  "description": "The performance named.",
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            }
+          },
+          "required": [
+            "details"
+          ]
+        },
+        {
+          "properties": {
+            "code": {
+              "const": "step.already-done"
+            },
+            "details": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "step",
+                "run",
+                "exit"
+              ],
+              "properties": {
+                "step": {
+                  "description": "The person's step: its id.",
+                  "$ref": "../client/run.schema.json#/$defs/stepId"
+                },
+                "run": {
+                  "description": "The step's run.",
+                  "type": "string",
+                  "minLength": 1
+                },
+                "exit": {
+                  "description": "The exit it took.",
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            }
+          },
+          "required": [
+            "details"
+          ]
+        },
+        {
+          "properties": {
+            "code": {
+              "const": "step.not-held"
+            },
+            "details": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "step",
+                "role",
+                "holders"
+              ],
+              "properties": {
+                "step": {
+                  "description": "The person's step: its id.",
+                  "$ref": "../client/run.schema.json#/$defs/stepId"
+                },
+                "role": {
+                  "description": "The role whose holders do the step.",
+                  "type": "string",
+                  "pattern": "^[a-z][a-z0-9-]{0,63}$"
+                },
+                "holders": {
+                  "description": "The handles of the people who hold the role, in handle order.",
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                }
+              }
+            }
+          },
+          "required": [
+            "details"
+          ]
+        },
+        {
+          "properties": {
+            "code": {
+              "const": "step.not-a-person"
+            },
+            "details": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "step",
+                "role",
+                "kind"
+              ],
+              "properties": {
+                "step": {
+                  "description": "The person's step: its id.",
+                  "$ref": "../client/run.schema.json#/$defs/stepId"
+                },
+                "role": {
+                  "description": "The role whose holders do the step.",
+                  "type": "string",
+                  "pattern": "^[a-z][a-z0-9-]{0,63}$"
+                },
+                "kind": {
+                  "description": "The kind of identity that ran troupe done.",
+                  "enum": [
+                    "agent"
+                  ]
+                }
+              }
+            }
+          },
+          "required": [
+            "details"
+          ]
+        },
+        {
+          "properties": {
+            "code": {
+              "const": "step.exit-needed"
+            },
+            "details": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "step",
+                "exits"
+              ],
+              "properties": {
+                "step": {
+                  "description": "The person's step: its id.",
+                  "$ref": "../client/run.schema.json#/$defs/stepId"
+                },
+                "exits": {
+                  "description": "The exits the person may choose, in the order the step's config gives them.",
+                  "type": "array",
+                  "minItems": 1,
+                  "items": {
+                    "type": "string",
+                    "pattern": "^[a-z][a-z0-9-]{0,63}$"
+                  }
+                }
+              }
+            }
+          },
+          "required": [
+            "details"
+          ]
+        },
+        {
+          "properties": {
+            "code": {
+              "const": "step.no-such-exit"
+            },
+            "details": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "step",
+                "exits",
+                "exit"
+              ],
+              "properties": {
+                "step": {
+                  "description": "The person's step: its id.",
+                  "$ref": "../client/run.schema.json#/$defs/stepId"
+                },
+                "exits": {
+                  "description": "The exits the person may choose, in the order the step's config gives them.",
+                  "type": "array",
+                  "minItems": 1,
+                  "items": {
+                    "type": "string",
+                    "pattern": "^[a-z][a-z0-9-]{0,63}$"
+                  }
+                },
+                "exit": {
+                  "description": "The exit given, which the step doesn't have.",
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            }
+          },
+          "required": [
+            "details"
+          ]
+        },
+        {
+          "properties": {
+            "code": {
+              "const": "step.no-commit"
+            },
+            "details": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "step",
+                "commit"
+              ],
+              "properties": {
+                "step": {
+                  "description": "The person's step: its id.",
+                  "$ref": "../client/run.schema.json#/$defs/stepId"
+                },
+                "commit": {
+                  "description": "The --commit as given.",
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            }
+          },
+          "required": [
+            "details"
+          ]
+        },
+        {
+          "properties": {
+            "code": {
+              "const": "step.not-descended"
+            },
+            "details": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "step",
+                "commit",
+                "branch"
+              ],
+              "properties": {
+                "step": {
+                  "description": "The person's step: its id.",
+                  "$ref": "../client/run.schema.json#/$defs/stepId"
+                },
+                "commit": {
+                  "description": "The --commit as given.",
+                  "type": "string",
+                  "minLength": 1
+                },
+                "branch": {
+                  "description": "The step's branch.",
+                  "$ref": "../events/run-started.schema.json#/$defs/branchWorkspace/properties/branch"
+                }
+              }
+            }
+          },
+          "required": [
+            "details"
+          ]
+        },
+        {
+          "properties": {
+            "code": {
+              "const": "step.branch-moved"
+            },
+            "details": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "step",
+                "branch",
+                "commits"
+              ],
+              "properties": {
+                "step": {
+                  "description": "The person's step: its id.",
+                  "$ref": "../client/run.schema.json#/$defs/stepId"
+                },
+                "branch": {
+                  "description": "The step's branch.",
+                  "$ref": "../events/run-started.schema.json#/$defs/branchWorkspace/properties/branch"
+                },
+                "commits": {
+                  "description": "How many commits the branch has since the step started.",
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          },
+          "required": [
+            "details"
+          ]
+        },
+        {
+          "properties": {
+            "code": {
+              "const": "step.uncommitted"
+            },
+            "details": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "step",
+                "files"
+              ],
+              "properties": {
+                "step": {
+                  "description": "The person's step: its id.",
+                  "$ref": "../client/run.schema.json#/$defs/stepId"
+                },
+                "files": {
+                  "description": "The files, relative to the repository's top level.",
+                  "type": "array",
+                  "minItems": 1,
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                }
+              }
+            }
+          },
+          "required": [
+            "details"
+          ]
+        },
+        {
+          "properties": {
+            "code": {
+              "const": "step.branch-exists"
+            },
+            "details": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "branch"
+              ],
+              "properties": {
+                "branch": {
+                  "description": "The step's branch.",
+                  "$ref": "../events/run-started.schema.json#/$defs/branchWorkspace/properties/branch"
+                }
+              }
+            }
+          },
+          "required": [
+            "details"
+          ]
+        },
+        {
+          "properties": {
+            "code": {
+              "const": "step.visit-limit"
+            },
+            "details": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "step",
+                "visitLimit",
+                "exits"
+              ],
+              "properties": {
+                "step": {
+                  "description": "The person's step: its id.",
+                  "$ref": "../client/run.schema.json#/$defs/stepId"
+                },
+                "visitLimit": {
+                  "description": "The visit limit the exit chosen met: the step it goes to, the visit that wouldn't run, the limit, and the exit chosen.",
+                  "$ref": "../events/run-exited.schema.json#/properties/visitLimit"
+                },
+                "exits": {
+                  "description": "The step's other exits whose routes meet no visit limit, in the order the step's config gives them; empty when there are none.",
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "pattern": "^[a-z][a-z0-9-]{0,63}$"
+                  }
+                }
+              }
+            }
+          },
+          "required": [
+            "details"
+          ]
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://troupe.run/protocol/client/person-step.schema.json",
+  "title": "A person's step",
+  "description": "A person's step in a run's summary: the role whose holders do it, its branch's first commit, and once it's done, who did it, whether they held the role, and the commit they named.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "role"
+  ],
+  "properties": {
+    "role": {
+      "description": "The role whose holders do the step.",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]{0,63}$"
+    },
+    "base": {
+      "description": "The branch's first commit: the theatre's HEAD, or troupe's commit of the work so far on it. Absent: the worktree isn't made yet.",
+      "$ref": "../events/run-started.schema.json#/$defs/commit"
+    },
+    "doneBy": {
+      "description": "Who ran troupe done for it: the person's handle, or their identity's id when they map to no person. Absent: nobody has done it, or troupe ended it (its deadline, a discard).",
+      "type": "string",
+      "minLength": 1
+    },
+    "holder": {
+      "description": "Whether whoever did it held the role. Present exactly with doneBy.",
+      "type": "boolean"
+    },
+    "commit": {
+      "description": "The commit troupe done took as the step's work. Absent: it wasn't done with a commit.",
+      "$ref": "../events/run-started.schema.json#/$defs/commit"
+    }
+  }
+}

@@ -25,7 +25,6 @@ from troupe.core.client.rehearsal_messages import RehearsedSource as RehearsedSo
 from troupe.core.client.rehearsal_messages import RehearsedTo as RehearsedTo
 from troupe.core.client.rehearsal_messages import RehearsedWorkspace as RehearsedWorkspace
 from troupe.core.client.rehearsal_messages import TextSummary as TextSummary
-from troupe.core.client.rehearsal_messages import check_tool_parts
 from troupe.core.client.runtime_messages import RUNTIME_NAME as RUNTIME_NAME
 from troupe.core.client.runtime_messages import CredentialName as CredentialName
 from troupe.core.client.runtime_messages import PassthroughSource as PassthroughSource
@@ -42,7 +41,7 @@ from troupe_plugin_sdk import runner as p
 from troupe_plugin_sdk.messages import Message, decode, fail, json_field
 
 ACTOR_NAME: re.Pattern[str] = re.compile(r"\A[a-z][a-z0-9-]{0,63}\Z")
-RUNNER_NAME = ACTOR_NAME
+RUNNER_NAME: re.Pattern[str] = ACTOR_NAME
 RUN_REF: re.Pattern[str] = re.compile(r"\A[0-9a-f]{8}[0-9a-f-]{0,28}\Z")
 THEATRE_PATH: re.Pattern[str] = re.compile(
     r"\A(?![/\\])(?![A-Za-z]:)(?!.*\\)(?!(.*/)?\.\.(/|\Z)).+\Z"
@@ -180,6 +179,8 @@ class WorktreeWorkspace(Tagged):
     built_on: str | None = json_field("builtOn", default=None, pattern=p.RUN_ID_PATTERN)
     """The run of the flow's step before, whose work so far the worktree was built on."""
     clones: list[CloneMechanism] | None = json_field("clones", default=None, unique=True)
+    branch: str | None = json_field("branch", default=None, min_length=1)
+    """A person's step's branch; None for a detached worktree, as an actor's run's is."""
 
 
 Workspace = TheatreWorkspace | WorktreeWorkspace
@@ -417,6 +418,17 @@ class TimeCueData(Tagged):
 
 
 @dataclass(frozen=True)
+class StepCueData(Tagged):
+    """A paused run's cue: a person's step waiting for a person who holds its role, due at its
+    deadline when it has one (person-steps design D10)."""
+
+    TYPE: ClassVar[str | None] = "step"
+    role: str = json_field("role", pattern=ACTOR_NAME)
+    exits: list[str] = json_field("exits", min_items=1)
+    until: str | None = json_field("until", default=None, pattern=INSTANT)
+
+
+@dataclass(frozen=True)
 class AnswerCueData(Tagged):
     """A paused run's cue: waiting for its question's answer, the question recorded whole as it
     was asked (questions design D5)."""
@@ -483,13 +495,15 @@ class EventCueData(Tagged):
             raise fail(where, str(error)) from None
 
 
-def pause_cue(data: dict[str, Any]) -> TimeCueData | AnswerCueData | EventCueData:
+def pause_cue(data: dict[str, Any]) -> TimeCueData | AnswerCueData | EventCueData | StepCueData:
     """A recorded cue as its message. A field holding either spells out the union: the decoder
     reads a union, not a ``type`` alias of one."""
     if data.get("kind") == "answer":
         return AnswerCueData.from_data(data)
     if data.get("kind") == "event":
         return EventCueData.from_data(data)
+    if data.get("kind") == "step":
+        return StepCueData.from_data(data)
     return TimeCueData.from_data(data)
 
 
@@ -548,7 +562,7 @@ class PauseData(Message):
     answer only after an answer cue.
     An actor's run's names the call it paused on (runner-resume design D12)."""
 
-    cue: TimeCueData | AnswerCueData | EventCueData = json_field("cue")
+    cue: TimeCueData | AnswerCueData | EventCueData | StepCueData = json_field("cue")
     paused_at: str = json_field("pausedAt", pattern=TIME)
     resumed: ResumedData | None = json_field("resumed", default=None)
     answered: AnsweredData | None = json_field("answered", default=None)
@@ -621,6 +635,23 @@ class ExitTaken(Message):
 
 
 @dataclass(frozen=True, kw_only=True)
+class PersonStepData(Message):
+    """A person's step: the role whose holders do it, its branch's first commit once its
+    worktree is made, and once done who did it, whether they held the role, and the commit taken
+    (person-steps design D16)."""
+
+    role: str = json_field("role", pattern=ACTOR_NAME)
+    base: str | None = json_field("base", default=None, pattern=COMMIT)
+    done_by: str | None = json_field("doneBy", default=None, min_length=1)
+    holder: bool | None = json_field("holder", default=None)
+    commit: str | None = json_field("commit", default=None, pattern=COMMIT)
+
+    def _check(self, where: str) -> None:
+        if (self.done_by is None) != (self.holder is None):
+            raise fail(where, "a person's step's doneBy and holder come together")
+
+
+@dataclass(frozen=True, kw_only=True)
 class RunSummary(Message):
     """A run as status, logs and perform report it. A field with nothing to say is left out; an
     ended run, and only an ended one, has an outcome and an end time, and what troupe takes from
@@ -640,6 +671,8 @@ class RunSummary(Message):
     actor: str | None = json_field("actor", default=None, pattern=ACTOR_NAME)
     """The actor; None for a tool's run, which names its ``tool`` instead."""
     tool: ToolData | None = json_field("tool", default=None)
+    person: PersonStepData | None = json_field("person", default=None)
+    """A person's step; None for an actor's or a tool's run (person-steps design D16)."""
     started_by: ActorData = json_field("startedBy")
     runner: RunnerData | None = json_field("runner", default=None)
     stage: StageData | None = json_field("stage", default=None)
@@ -681,8 +714,38 @@ class RunSummary(Message):
 
     @property
     def name(self) -> str:
-        """The run's actor, or its tool's name."""
+        """The run's actor, its tool's name, or a person's step's role."""
+        if self.person is not None:
+            return self.person.role
         return self.tool.name if self.tool is not None else str(self.actor)
+
+    def _check_person(self, where: str) -> None:
+        """A person's step has no runner, so nothing troupe takes from a runner, and works in a
+        worktree on its branch (run.schema.json's "A person's step")."""
+        if not isinstance(self.workspace, WorktreeWorkspace) or self.workspace.branch is None:
+            raise fail(where, "a person's step works in a worktree on its branch")
+        others = {
+            "actor": self.actor,
+            "tool": self.tool,
+            "runner": self.runner,
+            "stage": self.stage,
+            "effectCheck": self.effect_check,
+            "actorNow": self.actor_now,
+            "usage": self.usage,
+            "cost": self.cost,
+            "audit": self.audit,
+            "transcript": self.transcript,
+            "transcriptFormat": self.transcript_format,
+            "stderr": self.stderr,
+            "parts": self.parts,
+            "recording": self.recording,
+            "output": self.output,
+        }
+        for name, value in others.items():
+            if value is not None:
+                raise fail(where, f"a person's step has no {name}")
+        if self.state == "waiting" and self.pause is None:
+            raise fail(where, "only a paused run is waiting")
 
     def _check_tool(self, where: str) -> None:
         """A tool's run has no runner, so nothing troupe takes from a runner (run.schema.json's
@@ -732,7 +795,10 @@ class RunSummary(Message):
             raise fail(where, "only a run that paused has parts")
 
     def _check(self, where: str) -> None:
-        self._check_form(where)
+        if self.person is not None:
+            self._check_person(where)
+        else:
+            self._check_form(where)
         if self.tool is not None:
             self._check_tool(where)
         ended = self.state == "ended"
@@ -836,15 +902,28 @@ class Started(Tagged):
     tool: str | None = json_field("tool", default=None, pattern=ACTOR_NAME)
     """The tool the step runs; None when it runs an actor (pause-and-resume D10)."""
     role: str | None = json_field("role", default=None, pattern=ACTOR_NAME)
-    """The role the step's performer names, held by ``actor``; None for an actor's or a tool's step
-    (agent-roles design D5)."""
+    """The role the step's performer names, held by ``actor``, or with no actor by the people who
+    do the step; None for an actor's or a tool's step (agent-roles design D5)."""
+    branch: str | None = json_field("branch", default=None, min_length=1)
+    """A person's step's branch; None for any other step (person-steps design D9)."""
 
     @property
     def name(self) -> str:
-        """The step's actor, or its tool."""
-        return str(self.tool if self.tool is not None else self.actor)
+        """The step's actor, its tool, or a person's step's role."""
+        return str(self.tool if self.tool is not None else self.actor or self.role)
+
+    @property
+    def person(self) -> bool:
+        """Whether a person does the step: it names a role and no actor or tool."""
+        return self.actor is None and self.tool is None
 
     def _check(self, where: str) -> None:
+        if self.person:
+            if self.role is None or self.worktree is None or self.branch is None:
+                raise fail(where, "a person's step's start names its role, worktree and branch")
+            return
+        if self.branch is not None:
+            raise fail(where, "only a person's step has a branch")
         if (self.actor is None) == (self.tool is None):
             raise fail(where, "a step's start names exactly one of actor and tool")
         if self.tool is not None and (self.worktree is not None or self.role is not None):
@@ -862,12 +941,24 @@ class Paused(Tagged):
     step: str = json_field("step", pattern=ACTOR_NAME)
     seq: int = json_field("seq", minimum=1)
     steps: int = json_field("steps", minimum=1)
-    tool: str = json_field("tool", pattern=ACTOR_NAME)
-    cue: TimeCueData | AnswerCueData | EventCueData = json_field("cue")
+    cue: TimeCueData | AnswerCueData | EventCueData | StepCueData = json_field("cue")
+    tool: str | None = json_field("tool", default=None, pattern=ACTOR_NAME)
+    """The tool whose run paused, or which ``actor`` called mid-step; None for a person's step."""
     actor: str | None = json_field("actor", default=None, pattern=ACTOR_NAME)
     last: LastCheckData | None = json_field("last", default=None)
     """For a wait-for, the pull request as its source saw it as the step started, and when
     (wait-for design D10); None for any other tool, or when the source didn't answer."""
+    role: str | None = json_field("role", default=None, pattern=ACTOR_NAME)
+    """A person's step's role; None for an actor's or a tool's run (person-steps design D9)."""
+    branch: str | None = json_field("branch", default=None, min_length=1)
+    worktree: str | None = json_field("worktree", default=None, pattern=THEATRE_PATH)
+
+    def _check(self, where: str) -> None:
+        person = (self.role, self.branch, self.worktree)
+        if self.tool is None and (None in person or self.actor is not None):
+            raise fail(where, "a person's step's pause names its role, branch and worktree")
+        if self.tool is not None and any(part is not None for part in person):
+            raise fail(where, "a tool's pause has no role, branch or worktree")
 
 
 @dataclass(frozen=True)
@@ -880,98 +971,6 @@ PerformUpdate = PerformanceStarted | Started | Paused | LoggedEvent | NoticeUpda
 
 
 # Results and the queries' requests.
-
-
-@dataclass(frozen=True, kw_only=True)
-class Rehearsal(Message):
-    """What a perform would run, after every check it makes before starting the runner."""
-
-    actor: str | None = json_field("actor", default=None, pattern=ACTOR_NAME)
-    """None for a tool's step, which names its ``tool`` instead."""
-    runner: str | None = json_field("runner", default=None, pattern=RUNNER_NAME)
-    stage: StageData | None = json_field("stage", default=None)
-    effect_check: EffectCheck | None = json_field("effectCheck", default=None)
-    effects: p.EffectsDeclaration | None = json_field("effects", default=None)
-    config: list[str] | None = json_field("config", default=None, min_items=1)
-    character: TextSummary | None = json_field("character", default=None)
-    direction: TextSummary | None = json_field("direction", default=None)
-    workspace: RehearsedWorkspace | None = json_field("workspace", default=None)
-    tool: ToolData | None = json_field("tool", default=None)
-    """A tool's step: its tool and inputs (pause-and-resume D10); None for an actor's."""
-    references: dict[str, StepReferenceData] | None = json_field("references", default=None)
-    """A tool step's inputs that name an earlier step's output, resolved only when the step
-    starts (step-references design D7); None when none does."""
-    step_id: str | None = json_field("step", default=None, pattern=ACTOR_NAME)
-    """The step's id in its flow; None when an actor would be performed alone."""
-    role: str | None = json_field("role", default=None, pattern=ACTOR_NAME)
-    """The role the step's performer names, which its ``actor`` holds; None for an actor's or a
-    tool's step (agent-roles design D5)."""
-    next: str | None = json_field("next", default=None, pattern=ACTOR_NAME)
-    """The step its done exit goes on to; None for a flow's last step, or an actor's."""
-    exits: Exits | None = json_field("exits", default=None)
-    """Each exit the step can take and where it goes, as the performance's start would record
-    them (flow-steps-map design D5); None when an actor would be performed alone."""
-    visits: VisitLimitData | None = json_field("visits", default=None)
-    """The step's visit limit and what set it, as the performance's start would record it
-    (step-loops design D7); None when an actor would be performed alone."""
-    to: RehearsedTo | None = json_field("to", default=None)
-    timeout: RehearsedLimit | None = json_field("timeout", default=None)
-    source: RehearsedSource | None = json_field("source", default=None)
-    """What a tool step would resolve as it starts (rehearse-every-cue design D5)."""
-    runtime: ResolvedRuntime | None = json_field("runtime", default=None)
-    passthrough: RehearsedPassthrough | None = json_field("passthrough", default=None)
-    """The variables an actor's run would pass through; None for a tool's step."""
-    flow: str | None = json_field("flow", default=None, pattern=ACTOR_NAME)
-    """The flow that would be performed; None for an actor."""
-    start: str | None = json_field("start", default=None, pattern=ACTOR_NAME)
-    """The flow's first step's id; None for an actor (flow-steps-map design D5)."""
-    steps: list[Rehearsal] | None = json_field("steps", default=None, min_items=1)
-    """Each of a flow's steps as its run would start (spec: flows, "Performing a flow runs its
-    steps in order"); None for an actor. The fields above are the first step's."""
-
-    def _check(self, where: str) -> None:
-        actors = (
-            self.actor,
-            self.runner,
-            self.stage,
-            self.effect_check,
-            self.effects,
-            self.config,
-            self.workspace,
-        )
-        if self.tool is None and any(value is None for value in actors):
-            raise fail(
-                where,
-                "an actor's rehearsal has its actor, runner, stage, effects, "
-                "effectCheck, config and workspace",
-            )
-        extra = (self.character, self.direction, self.runtime, self.role)
-        if self.tool is not None and any(value is not None for value in (*actors, *extra)):
-            raise fail(where, "a tool's rehearsal has only its tool")
-        if self.role is not None and self.step_id is None:
-            raise fail(where, "a role is a flow step's, so a rehearsal with a role names its step")
-        if self.references is not None:
-            if self.tool is None:
-                raise fail(where, "only a tool's rehearsal has references")
-            if not self.references:
-                raise fail(f"{where}.references", "names at least one input")
-            for key in self.references:
-                if not ACTOR_NAME.match(key):
-                    raise fail(
-                        f"{where}.references",
-                        "each name is lowercase letters, digits and -, starting with a letter",
-                    )
-        name = self.tool.name if self.tool is not None else None
-        check_tool_parts(name, self.to, self.timeout, self.source, where)
-        if (self.step_id is None) != (self.exits is None):
-            raise fail(where, "a step's id and its exits are present together")
-        if (self.step_id is None) != (self.visits is None):
-            raise fail(where, "a step's id and its visit limit are present together")
-        if not (self.flow is None) == (self.start is None) == (self.steps is None):
-            raise fail(where, "flow, start and steps are present together")
-        for step in self.steps or ():
-            if step.flow is not None or step.start is not None or step.steps is not None:
-                raise fail(where, "a step's rehearsal holds no flow or steps of its own")
 
 
 def check_holders(holders: list[str], where: str) -> None:
@@ -1034,6 +1033,8 @@ def parse_update(kind: object, data: object) -> Message:
 # PerformResult's annotation names PerformanceSummary, read when it's evaluated, after this.
 from troupe.core.client.config_messages import *  # noqa: E402, F403
 from troupe.core.client.log_messages import *  # noqa: E402, F403
+from troupe.core.client.perform_rehearsal_messages import *  # noqa: E402, F403
+from troupe.core.client.perform_rehearsal_messages import Rehearsal  # noqa: E402
 from troupe.core.client.question_messages import *  # noqa: E402, F403
 from troupe.core.client.settle_messages import *  # noqa: E402, F403
 from troupe.core.client.split_words import *  # noqa: E402, F403
