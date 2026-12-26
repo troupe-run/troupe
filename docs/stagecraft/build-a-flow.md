@@ -318,9 +318,11 @@ step ends `could-not-start` with `run.reference-refused`, and the flow stops the
 Each step can also read every step before it, whatever its kind, from its worktree:
 
 - **`.troupe/performance/<seq>-<step>/step.json`**: the step's id (`step`), its `seq` (its place in the order the
-  steps ran, from 1, which numbers its folder too: `1-write/`), its kind (`actor` or `tool`), its `performer` or its
-  `tool`, its inputs and outputs as typed values (an ask's answer as JSON of its shape), its status (its outcome and,
-  for an actor's step, what was done with its changes) and its `exit`, when its run took one. Its shape is
+  steps ran, from 1, which numbers its folder too: `1-write/`), its kind (`actor`, `tool` or `person`), its
+  `performer` (an actor, or the role a person did the step for) or its `tool`, its inputs and outputs as typed values
+  (an ask's answer as JSON of its shape), its status (its outcome and, for an actor's or a person's step, what was
+  done with its changes) and its `exit`, when its run took one. A person's step someone did also has `person`:
+  who did it (`by`) and whether they hold its role (`holder`). Its shape is
   [`step.schema.json`](https://github.com/troupe-run/troupe/blob/main/protocol/schemas/performance/step.schema.json).
   Beside it, `output.json` holds a tool's output, or the outputs of an actor that declares them.
 - **`.troupe/performance/inputs.json`**: the performance's inputs as typed values, in every step's worktree from the
