@@ -71,7 +71,9 @@ prepares, and finishes it by picking one of the step's exits, as an agent does w
 
 - `roles`: a step's role may be held by people (S8's one-agent rule widened), refused when nobody holds it.
 - `flows`: the rehearsal of a person step, the brief the next step is told, and an agent step built on a person's
-  commit.
+  commit; a person's step read back in `step.json` with kind `person` and who did it, and named so in a later step's
+  direction (D20).
+- `step-tools`: `Steps` lists a person's step with its role and who did it (D20).
 - `run-workspaces`: a person step's worktree is on a branch, and removing it deletes the branch.
 - `vcs`: the port makes a branch holding a commit of troupe's, says whether one commit descends from another, diffs
   two commits, and deletes a branch it made only when it's safe.
@@ -92,10 +94,12 @@ prepares, and finishes it by picking one of the step's exits, as an agent does w
   - clean-up with the settle paths (`holding`, `flow_ends`, discard);
   - queries, status, logs, rehearsal; the CLI's `done` command, its parser, rendering and exit codes;
   - `core/vcs.py`'s port.
+- `packages/troupe-plugin-sdk`: `Steps` reads a person's step (D20).
 - `packages/troupe-vcs-git`: the branch, ancestry, commit diff and branch deletion operations. `troupe-vcs-files`
   refuses them as it refuses worktrees.
 - `protocol/schemas`: `events/run-started` (a person step's run), `run-paused` (its cue), `run-ended`, `run-exited`;
-  `client/` the done request and result, status's step line; error and notice codes. A minor protocol bump.
+  `client/` the done request and result, status's step line; `performance/step` (kind `person`, D20); error and
+  notice codes. A minor protocol bump.
 - Sequencing (orchestrator, 2026-12-24): S8 (#910) changes the same role check and plan; this change rebases onto it
   once it merges, and builds only what S8 doesn't touch before then. S4 (#931) gives the visit (`StepPosition.visit`),
   read through one function that gives 1 until it merges.

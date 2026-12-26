@@ -50,7 +50,7 @@ A theatre's config lives in it, under `.troupe/`:
     tester.yaml      the actor tester: its runner and options, its runtime and model, its effects and effect check
     tester.md        tester's character: who it is, in its own words
   flows/
-    review.yaml      the flow review: its steps in order, each an actor or a tool, and its inputs
+    review.yaml      the flow review: its steps in order, each an actor, a tool or a role people hold, and its inputs
   runtimes/
     local.yaml       the runtime local: a service runners talk to, with its endpoint, model and key's variable
   sources/

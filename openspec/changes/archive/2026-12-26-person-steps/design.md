@@ -411,6 +411,40 @@ applies. `--rehearse` shows the refusal, and with `--override` the failed exit a
 The owner chose this over failing as S4 does (A) and refusing with no override (B): a person can choose another exit,
 and taking this one should be on purpose.
 
+### D20. A person's step read back (owner, 2026-12-27: B)
+
+A later step reads each earlier one back from `.troupe/performance/<seq>-<step>/step.json` (step-references design
+D8). A person's step reads back with kind `person`, its role as its `performer`, and `person`: who did it (`by`, their
+handle, or their identity when they have none) and whether they hold the role (`holder`). A person's step that nobody
+did by its deadline, whose `timeout` exit troupe took, has no `person`, since troupe's protocol carries no nulls. An
+actor's or a tool's step can't have `person`. Like an actor's step, it has no inputs, and its status says what was
+done with its changes.
+
+```json
+{"step": "review", "seq": 2, "visit": 1, "kind": "person", "performer": "editor",
+ "person": {"by": "sam", "holder": true}, "inputs": {}, "outputs": {},
+ "status": {"outcome": "succeeded", "changes": "went-on"}, "exit": "amend"}
+```
+
+The review of cf55331c found the step read back as `kind: "actor"`, with its role as the actor, so a later step
+couldn't tell a person's step from an agent's. The owner chose a kind of its own (B) over keeping the shape and only
+rewording the schema (A), adding `person` to an actor's step (C), or following up later (D): protocol shapes are hard
+to change once released, and the run summary already shows a person's step on its own (D16).
+
+The owner then asked for the person's kind to show wherever a step's kind does (2026-12-27). A sweep found
+`step.json` the only place that carries one: the run summary, the rehearsal, status, logs, `done`, `discard` and the
+lineage already show a person's step on its own. Three readers of it change with it, in the same fold:
+
+- The agent's `Steps` tool (the plugin SDK) reads kind `person`, which it would otherwise leave out as unreadable:
+  `review (#2): role editor, done by sam, succeeded, exit amend`, or `nobody did it by its deadline`. Its
+  description, and the step-tools spec, say so.
+- A later step's direction names who did each earlier person's step in its one line:
+  `review (editor, done by sam), succeeded, 1 file: .troupe/performance/2-review/`, or
+  `review (editor, nobody by its deadline), ...`.
+- The glossary's flow and the theatre layout say a step may be a person's, for a role.
+
+The config schema's `performer` and `step` text stays with #955, as the owner chose on 2026-12-26.
+
 ## Risks / Trade-offs
 
 - **[S8 changes the same check and plan]** The order is set: this change rebases onto S8 once #910 merges, and the
