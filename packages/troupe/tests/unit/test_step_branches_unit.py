@@ -80,7 +80,7 @@ def test_a_run_that_isnt_a_persons_step_has_no_branch_to_report() -> None:
 @pytest.mark.parametrize(
     ("kept", "said"),
     [
-        (BranchKept(DONE, (Path("/elsewhere"),)), "checked out in /elsewhere"),
+        (BranchKept(DONE, (Path("/elsewhere"),)), f"checked out in {Path('/elsewhere')}"),
         (BranchKept("c" * 40), "has moved on"),
         (
             TroupeError(
