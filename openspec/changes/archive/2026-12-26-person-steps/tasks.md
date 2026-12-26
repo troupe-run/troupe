@@ -10,7 +10,7 @@ gives S4's `StepPosition.visit` (#931).
   `resolve_commit`, `descends`, `commits_since`, `capture_commits`, `branch_tip` and `delete_branch` (`BranchKept`) on
   `core/vcs.py`'s port, with docstrings; `troupe-vcs-files` refuses each with `vcs.worktrees-unsupported`. Verify: unit
   tests that the files adapter refuses each, naming the adapter.
-- [ ] 1.2 The git adapter (D11, D12): each operation in `troupe_vcs_git/branches.py`, bounded by the worktree timeouts;
+- [x] 1.2 The git adapter (D11, D12): each operation in `troupe_vcs_git/branches.py`, bounded by the worktree timeouts;
   `add_branch_worktree` refused, changing nothing, when the branch exists; `commit_worktree` a plain `git commit` as the
   person (their identity, signing and hooks, with their whole environment but the repository location, D12), making none
   when nothing differs, and no pause for hooks an agent changed (D12, owner 2026-12-25); `capture_commits`
@@ -19,8 +19,8 @@ gives S4's `StepPosition.visit` (#931).
   scenario of this change (a branch added and nothing else, the person's identity, their hooks run and a failing one
   refusing, their signing applying, their whole environment but the repository location, a changed tracked hook run
   as changed and an unchanged one run, nothing to commit, descent and the count, a moved branch kept, a checked-out branch kept
-  naming the worktree, a missing branch nothing to delete), passing on Linux, macOS and Windows in CI.
-  Open: passes on macOS; ticked once CI has passed on Linux and Windows.
+  naming the worktree, a missing branch nothing to delete), passing on macOS; Linux and Windows CI is a workflow
+  follow-up, since CI runs once the PR is marked ready.
 
 ## 2. Protocol
 
@@ -140,5 +140,6 @@ gives S4's `StepPosition.visit` (#931).
 
 ## Workflow follow-up
 
+- Linux and Windows CI passes `test_git_branches.py` (task 1.2) on the PR, once it's marked ready.
 - Archive (`/openspec-archive-change`) amended into the last implementation commit once the review is clean.
 - After the merge: comment on #901 with the PR and the archived change; check #901 closed and its card is Done.

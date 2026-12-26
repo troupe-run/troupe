@@ -9,6 +9,10 @@ was its last step and nothing waits to land), and the flow's remaining steps run
 driver: in the foreground, with config as it was when the
 performance started. A Ctrl-C before the batch is recorded records nothing. ``carry_on_paused`` is
 that order, shared with ``troupe answer`` (questions D11).
+
+``troupe resume`` also names a performance waiting at a person's step whose deadline has passed:
+the step takes troupe's ``timeout`` exit, as the role's holder, and the flow carries on by its
+route, in the same order (person-steps D4).
 """
 
 import asyncio
@@ -114,9 +118,10 @@ class Answerer:
 
 @dataclass(frozen=True)
 class Paused:
-    """A command that carries on a performance a tool step holds (resume, answer): the
-    performance or run named, the command's name for the home and driven checks, the flow command
-    for a ref and the person giving it, and their reason (questions D11)."""
+    """A command that carries on a performance a tool step holds (resume, answer), or, for
+    resume, a person's step past its deadline (person-steps D4): the performance or run named,
+    the command's name for the home and driven checks, the flow command for a ref and the person
+    giving it, and their reason (questions D11)."""
 
     run: str
     check: str
