@@ -12,7 +12,7 @@ import re
 import threading
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import pytest
 
@@ -141,7 +141,8 @@ def test_following_a_flows_logs_names_a_person_steps_role_and_branch(repo: Repo)
 
 
 def _files_vcs(store: EventStore) -> EventStore:
-    store.vcs = load_vcs("files", store.vcs.theatre if hasattr(store.vcs, "theatre") else Path())
+    # The git adapter always has its theatre; the Vcs port doesn't name it.
+    store.vcs = load_vcs("files", cast(Any, store.vcs).theatre)
     return store
 
 
