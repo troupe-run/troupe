@@ -57,6 +57,17 @@ VISITS: dict[str, Any] = {"limit": 10, "source": "default"}
 """A step's visit limit, as its rehearsal names it with its id (step-loops design D7)."""
 
 
+PERSON: dict[str, Any] = {
+    "role": "editor",
+    "holders": ["sam"],
+    "config": ["sha256:" + "ab" * 32],
+    "step": "review",
+    "exits": {"approve": {"lands": True}, "failed": ENDS, "timeout": ENDS},
+    "visits": VISITS,
+}
+"""A person's step told nothing, with no deadline, as its rehearsal shows it (person-steps D8)."""
+
+
 def goes_on(to: str) -> dict[str, Any]:
     """A step's exits when its done exit goes on to the step ``to``."""
     return {**LANDS, "done": {"step": to}}
@@ -127,6 +138,12 @@ ACCEPTED: list[tuple[dict[str, Any], str]] = [
     (
         {**ACTOR, "step": "write", "next": "review", "exits": goes_on("review"), "visits": VISITS},
         "an actor's step with its id and next",
+    ),
+    (PERSON, "a person's step told nothing"),
+    ({**PERSON, "timeout": LIMIT}, "a person's step with its deadline"),
+    (
+        {**PERSON, "holders": [], "direction": {"hash": PERSON["config"][0], "length": 9}},
+        "a person's step anyone may do, told something",
     ),
 ]
 
@@ -239,6 +256,11 @@ REFUSED: list[tuple[dict[str, Any], str]] = [
         "a notice from a source with no name",
     ),
     ({**ACTOR, "workspace": {"kind": "theatre", "base": "ab" * 20}}, "a base on the theatre"),
+    ({**PERSON, "workspace": {"kind": "theatre"}}, "a person's step with a workspace"),
+    ({**PERSON, "character": {"hash": PERSON["config"][0], "length": 9}}, "a person's character"),
+    ({k: v for k, v in PERSON.items() if k != "config"}, "a person's step with no config"),
+    ({**PERSON, "holders": ["Sam"]}, "a holder who isn't a handle"),
+    ({**PERSON, "to": TO}, "a role to ask on a person's step"),
 ]
 
 
@@ -290,6 +312,17 @@ SAYS: dict[str, str] = {
         "rehearsal.source: names its source when it shows anything else"
     ),
     "a base on the theatre": "rehearsal.workspace: base is present exactly when kind is worktree",
+    "a person's step with a workspace": (
+        "rehearsal: a person's step's rehearsal has no actor, runner, workspace or tool"
+    ),
+    "a person's character": (
+        "rehearsal: a person's step's rehearsal has no actor, runner, workspace or tool"
+    ),
+    "a person's step with no config": (
+        "rehearsal: a person's step's rehearsal names its role and its config"
+    ),
+    "a holder who isn't a handle": "rehearsal.holders[0]: must be a person's handle",
+    "a role to ask on a person's step": "rehearsal: only a tool's rehearsal has to, timeout and",
 }
 """What the message says when it refuses each, so a refusal for some other reason (a fixture that
 was never valid) fails the test rather than passing it."""
