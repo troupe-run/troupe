@@ -445,6 +445,40 @@ def test_rehearsing_done_records_nothing_and_says_what_it_would_record(repo: Rep
     assert worktree.is_dir()
 
 
+# Requirement: A flow's rehearsal names a person step's holders (spec: flows)
+
+
+@pytest.mark.parametrize(
+    ("first", "people", "holders"),
+    [("write", True, ["sam"]), ("review", True, ["sam"]), ("write", False, [])],
+    ids=["after an agent's step", "first", "no people configured"],
+)
+def test_a_rehearsed_person_step_matches_the_perform_result_schema(
+    repo: Repo, first: str, people: bool, holders: list[str]
+) -> None:
+    made = Harness(repo)
+    actor(made, "writer", INIT, write("post.md", "# post\n"), OK)
+    _publish(made, first, people=people, timeout="1d")
+    result = asyncio.run(
+        perform(
+            m.PerformRequest.from_data({"actor": "publish", "rehearse": True}),
+            made.session(),
+            made.send,
+            backends=made.backends(),
+        )
+    )
+    data = result.to_data()
+    check(data, "perform-result.schema.json")
+    [review] = [step for step in data["rehearsal"]["steps"] if step["step"] == "review"]
+    assert (review["role"], review["holders"]) == ("editor", holders)
+    assert review["timeout"] == {"timeout": 86400, "timeoutSource": "step"}
+    assert not {"actor", "runner", "stage", "workspace", "tool"} & set(review)
+    if first == "review":
+        assert data["rehearsal"]["role"] == "editor"
+    # A rehearsal starts nothing.
+    assert [u for u in made.updates if u.get("kind") == "started"] == []
+
+
 # Requirement: A person step's timeout is its deadline
 
 
