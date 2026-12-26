@@ -84,9 +84,23 @@ def _titled(title: str) -> bytes:
 
 @pytest.fixture
 def reader(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    """Where the reader starts: an empty folder, with git's identity and troupe's actor (ada), the
-    local stage allowed, UTC as the zone, and no ``claude`` on the path."""
-    made = make_repo(tmp_path)  # for its HOME and git identity: the reader starts elsewhere
+    """Where the reader starts: an empty folder, with their git identity and troupe's actor (ada),
+    the local stage allowed, UTC as the zone, and no ``claude`` on the path."""
+    made = make_repo(tmp_path)  # for its HOME: the reader starts elsewhere
+    # The page assumes git knows who the reader is, so their HOME's global config says: troupe's
+    # commit on the step's branch is the reader's own (person-steps D12). git mustn't guess one
+    # from this machine's account, as it can here and can't in CI, and a git that runs these
+    # tests from its own hook exports its commit's identity, which would hide a missing one.
+    made.git("config", "--global", "user.name", "Ada")
+    made.git("config", "--global", "user.email", "ada@example.com")
+    made.git("config", "--global", "user.useConfigOnly", "true")
+    for name in (
+        "GIT_AUTHOR_NAME",
+        "GIT_AUTHOR_EMAIL",
+        "GIT_COMMITTER_NAME",
+        "GIT_COMMITTER_EMAIL",
+    ):
+        monkeypatch.delenv(name, raising=False)
     for name, value in {**made.env, **ADA}.items():
         monkeypatch.setenv(name, value)
     monkeypatch.setenv(env_name(ALLOW_UNENFORCED_LOCAL_STAGE), "true")
