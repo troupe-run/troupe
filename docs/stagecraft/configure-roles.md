@@ -109,8 +109,8 @@ roles:
   first.
 - **Roles are advisory.** A role says whom to ask, not who may answer. A role no step names may have no holder:
   nothing is refused because you remove its last holder, or because nobody holds `director`. A role a step names
-  must keep a holder ([below](#give-a-role-to-an-agent)). Answering for a role you don't hold takes `--override`
-  ([below](#answer-for-a-role-you-dont-hold)).
+  must keep a holder while people are configured ([below](#give-a-role-to-an-agent)). Answering for a role you don't
+  hold takes `--override` ([below](#answer-for-a-role-you-dont-hold)).
 - **Roles are claims for routing and attribution, not access control.** Anyone can set their git `user.email` or
   `TROUPE_ACTOR`, and anyone who can edit the repository can edit `.troupe/people/`. troupe uses people and roles to
   route work and to record who acted, not to keep anyone out. Enforcing who may answer comes later, with policies,
@@ -146,8 +146,8 @@ people**: then the step is a person's to do ([Do a step yourself](do-a-step-your
 - **A second agent, or a person, taking a role an agent performs is refused,** naming the step, the role and every
   holder. Its fix is the full command that takes the role back from the second holder; or name one agent as the
   step's performer instead.
-- **Taking it from its only agent is refused** while a step names it. To move it from one agent to another (here to
-  `gpt-editor`, an actor you've already added), set both in one change:
+- **Taking it from its only agent is refused** while a step names it and people are configured. To move it from one
+  agent to another (here to `gpt-editor`, an actor you've already added), set both in one change:
 
   ```console
   $ troupe config set --json actors.claude-editor.roles='[]' actors.gpt-editor.roles='["editor"]'
