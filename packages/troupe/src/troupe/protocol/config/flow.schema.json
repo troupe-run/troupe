@@ -75,7 +75,7 @@
       "properties": {
         "performer": {
           "title": "Performer",
-          "description": "Who does this step: an actor, by its name in config, or a role that exactly one agent holds and no person does, which runs that agent.",
+          "description": "Who does this step: an actor, by its name in config, or a role. A role one agent holds and no person does runs that agent. A role no agent holds makes it a person's step, which whoever holds the role does, or anyone when no people are configured. Config refuses a role two agents hold, one an agent and a person both hold, and one nobody holds while people are configured.",
           "$ref": "../client/run.schema.json#/$defs/actorName"
         },
         "direction": {

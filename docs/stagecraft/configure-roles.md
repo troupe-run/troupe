@@ -141,7 +141,8 @@ your own and list that.
 A flow's step can then name the role rather than the agent, `performer: editor`, and the step runs the agent that
 holds it ([Build a flow](build-a-flow.md#name-a-role-not-an-agent)). Swapping your editor agent is then one change to
 the actors, and every flow follows. A role a step names is held by **exactly one agent and no person**, or **only by
-people**: then the step is a person's to do ([Do a step yourself](do-a-step-yourself.md)).
+people**: then the step is a person's to do ([Do a step yourself](do-a-step-yourself.md)). With no people configured, a
+role nobody holds makes it a person's step too, which anyone may do.
 
 - **A second agent, or a person, taking a role an agent performs is refused,** naming the step, the role and every
   holder. Its fix is the full command that takes the role back from the second holder; or name one agent as the

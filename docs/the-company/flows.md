@@ -14,7 +14,8 @@ that rejects throws the work away.
 
 A flow in your config is a map of steps by id. Each actor's step names its *performer*, the actor that runs it or a
 role one agent holds, which runs that agent ([Build a flow](../stagecraft/build-a-flow.md#name-a-role-not-an-agent)),
-or a role only people hold, which makes it a person's step ([Do a step yourself](../stagecraft/do-a-step-yourself.md)),
+or a role only people hold, or nobody does while no people are configured, which makes it a person's step ([Do a step
+yourself](../stagecraft/do-a-step-yourself.md)),
 and its `next`, where it goes when it's done, or a map of its exits and where each goes; `start` names the step the flow
 starts at.
 [Build a flow](../stagecraft/build-a-flow.md) shows how to write one. `troupe perform <flow>` runs its steps from

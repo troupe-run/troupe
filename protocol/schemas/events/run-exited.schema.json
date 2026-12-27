@@ -36,7 +36,7 @@
       "minLength": 1
     },
     "role": {
-      "description": "The role the step was taken as, when its performer is a role: one agent holds, or a person's step. Absent: its performer is an actor, or it runs a tool.",
+      "description": "The role the step was taken as, when its performer is a role: one an agent holds, which ran that agent, or one no agent holds, which made it a person's step. Absent: its performer is an actor, or it runs a tool.",
       "type": "string",
       "pattern": "^[a-z][a-z0-9-]{0,63}$"
     },

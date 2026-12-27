@@ -86,7 +86,7 @@ names a role checks against.
 - **WHEN** one branch declares `qa` and another declares `ops`, and they are merged
 - **THEN** the declared roles are `director`, `ops` and `qa`, with no conflict
 
-### Requirement: A step names a role only when exactly one agent holds it
+### Requirement: A step names a role that one agent holds, or that no agent holds (a person's step)
 A step's `performer` MAY name a role that exactly one agent (an actor whose `roles` lists it) holds and no person
 does, or that no agent holds: then it's a person step (spec: person-steps). Config SHALL refuse a role that a step
 names and that more than one agent holds, that an agent and a person both hold, or that nobody holds while people are
