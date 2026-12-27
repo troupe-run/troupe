@@ -121,6 +121,7 @@ identifies a person, and every email listed is visible to anyone who can read th
 the same way, by its actor's `roles`, such as `roles: [editor]`, and a flow's step whose performer is that role runs
 the agent. A role a step names is held by exactly one agent and no person, or only by people: then it's a person's
 step, which whoever holds the role does and finishes with `troupe done` ([Do a step yourself](../stagecraft/do-a-step-yourself.md)).
+With no people configured, a role nobody holds makes it a person's step too, which anyone may do.
 [Configure roles and people](../stagecraft/configure-roles.md) shows how.
 
 Declaring roles, listing who holds them, and answering for one are built. How troupe uses them

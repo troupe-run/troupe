@@ -1,8 +1,8 @@
 """The roles agents hold, and the one-agent rule for a role a step names (spec: actors, "An actor
 declares the roles it holds", "An actor can't hold a built-in role"; roles, "A step names a role
-only when exactly one agent holds it", "The one-agent rule refuses whichever change breaks it";
-flows, "A role's agent works in a worktree"; agent-roles design D3, D4, D6; person-steps design
-D2, D8).
+that one agent holds, or that no agent holds (a person's step)", "The one-agent rule refuses
+whichever change breaks it"; flows, "A role's agent works in a worktree"; agent-roles design D3,
+D4, D6; person-steps design D2, D8).
 
 An agent holds a role when its actor's ``roles`` lists it, checked as a person's list is. A step
 whose ``performer`` is a declared role runs the one agent that holds it, when one does and no

@@ -1,8 +1,8 @@
 """Agents hold roles: an actor's roles, and the one-agent rule for a role a step names (spec:
 actors, "An actor declares the roles it holds", "An actor can't hold a built-in role"; roles, "A
-step names a role only when exactly one agent holds it", "The one-agent rule refuses whichever
-change breaks it"; flows, "A flow's steps must be performable", "A role's agent works in a
-worktree"; agent-roles design D3, D4, D6)."""
+step names a role that one agent holds, or that no agent holds (a person's step)", "The one-agent
+rule refuses whichever change breaks it"; flows, "A flow's steps must be performable", "A role's
+agent works in a worktree"; agent-roles design D3, D4, D6)."""
 
 import copy
 from typing import Any
@@ -118,7 +118,7 @@ def test_the_refusal_hangs_on_being_built_in_not_on_the_name(
     assert problems(config) == []
 
 
-# Requirement: A step names a role only when exactly one agent holds it
+# Requirement: A step names a role that one agent holds, or that no agent holds (a person's step)
 
 
 def test_a_step_naming_a_role_one_agent_holds_is_valid() -> None:

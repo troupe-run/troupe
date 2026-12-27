@@ -62,7 +62,7 @@
     },
     "roles": {
       "title": "Roles",
-      "description": "The roles this actor holds, each a role the theatre declares, named once. A built-in role, such as director, is the theatre's to give people, never an agent's. A step whose performer is a role runs the one agent that holds it: a role a step names must be held by exactly one agent and no person, and config refuses any change that leaves it otherwise. A role no step names may be held by any number of agents and people. Absent, or empty: the actor holds no role.",
+      "description": "The roles this actor holds, each a role the theatre declares, named once. A built-in role, such as director, is the theatre's to give people, never an agent's. A step whose performer is a role an agent holds runs that agent, and config refuses any change that gives such a role a second agent or a person, or, while people are configured, leaves it with nobody. A role a step names that no agent holds makes it a person's step. A role no step names may be held by any number of agents and people. Absent, or empty: the actor holds no role.",
       "type": "array",
       "items": {
         "$ref": "#/$defs/heldRole"
