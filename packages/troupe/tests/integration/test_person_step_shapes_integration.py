@@ -197,10 +197,13 @@ KNOWN_GAPS = (
     ("rehearsal", "steps", "*", "config", "*"),
     ("rehearsal", "exits", "*"),
     ("rehearsal", "steps", "*", "exits", "*"),
+    ("notice", "details"),
+    ("notice", "details", "*"),
 )
 """Where a client message lets through what its schema refuses, from before person steps: a
-performance's runs and settle, a run's changed files, and a rehearsal's config and exits
-(troupe#956, whose fix deletes this). Any other let-through fails."""
+performance's runs and settle, a run's changed files, a rehearsal's config and exits, and a
+notice's details, which only a loaded machine's notices, such as config.waiting, bring into these
+messages (troupe#956, whose fix deletes this). Any other let-through fails."""
 
 
 def _known(path: tuple[Any, ...]) -> bool:
