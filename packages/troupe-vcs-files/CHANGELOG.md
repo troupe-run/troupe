@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.5.0](https://github.com/troupe-run/troupe/compare/troupe-vcs-files-v0.4.0...troupe-vcs-files-v0.5.0) (2026-12-28)
+
+
+### Features
+
+* **runs:** let a person do a flow's step and finish it with troupe done ([0c3b268](https://github.com/troupe-run/troupe/commit/0c3b26893b043d50ed29c7f499e90c3c83f89955)), refs [#901](https://github.com/troupe-run/troupe/issues/901)
+* **vcs:** make, read and delete a person step's branch ([1e6a808](https://github.com/troupe-run/troupe/commit/1e6a8083bcff711e5e067da70da34242af924857))
+
 ## [0.4.0](https://github.com/troupe-run/troupe/compare/troupe-vcs-files-v0.3.0...troupe-vcs-files-v0.4.0) (2026-12-17)
 
 

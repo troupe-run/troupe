@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.5.0](https://github.com/troupe-run/troupe/compare/troupe-vcs-git-v0.4.0...troupe-vcs-git-v0.5.0) (2026-12-28)
+
+
+### ⚠ BREAKING CHANGES
+
+* **protocol:** troupe config set's path=value with no = is usage.invalid-value, exit 2 (was config.invalid, exit 1). perform's --input with no = is usage.invalid-value (was performance.input-refused). config.path-malformed exits 2 (was 1). usage.invalid-value's details.value is optional, absent when the value may hold a secret. A run's worktree directory that can't be deleted is the new error workspace.not-removed, details worktree and reason (was vcs.failed).
+
+### Features
+
+* **runs:** let a person do a flow's step and finish it with troupe done ([0c3b268](https://github.com/troupe-run/troupe/commit/0c3b26893b043d50ed29c7f499e90c3c83f89955)), refs [#901](https://github.com/troupe-run/troupe/issues/901)
+* **vcs:** make, read and delete a person step's branch ([1e6a808](https://github.com/troupe-run/troupe/commit/1e6a8083bcff711e5e067da70da34242af924857))
+
+
+### Bug Fixes
+
+* **protocol:** name a usage error or a failed delete by its own code ([9d7a394](https://github.com/troupe-run/troupe/commit/9d7a39474fc55441174f5fab31dedf907b92dba1)), refs [#815](https://github.com/troupe-run/troupe/issues/815) [#817](https://github.com/troupe-run/troupe/issues/817) [#890](https://github.com/troupe-run/troupe/issues/890)
+
 ## [0.4.0](https://github.com/troupe-run/troupe/compare/troupe-vcs-git-v0.3.0...troupe-vcs-git-v0.4.0) (2026-12-17)
 
 
